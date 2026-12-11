@@ -25,11 +25,7 @@
           </div>
     
           <div class="hero-media">
-            <img
-              src="https://images.unsplash.com/photo-1512820790803-83ca734da794?auto=format&fit=crop&w=1100&q=80"
-              alt="Warm sunlit stack of hardcover books on a wooden table"
-              onerror="this.onerror=null;this.src='https://placehold.co/800x600/F5B800/14120E?text=BookBees+Hive';"
-            />
+            <img src="{{ url_for('static', filename='images/hero.jpg') }}" alt="Warm sunlit stack of hardcover books on a wooden table">
             <div class="hero-bee-stamp" aria-hidden="true">
               <svg width="16" height="16" viewBox="0 0 32 32" fill="none">
                 <ellipse cx="10.5" cy="11" rx="5.5" ry="3.5" transform="rotate(-28 10.5 11)" fill="#FFFDF7" stroke="#14120E" stroke-width="2.2"/>
