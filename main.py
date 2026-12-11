@@ -84,7 +84,7 @@ def add():
 
 @app.route("/review_page/<int:book_id>")
 def review_page(book_id):
-    book_selected= db.session.execute(db.select(Book).where(Book.id ==book_id)).scalar()
+    book_selected = db.get_or_404(Book, book_id)
     book_reviews=  db.session.execute(db.select(Review).where(Review.book_id ==book_id)).scalars().all()
     return render_template("review.html", book= book_selected, reviews= book_reviews)
 # ============================================================================================
