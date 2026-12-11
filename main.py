@@ -1,7 +1,7 @@
 from flask import Flask, render_template, redirect, url_for
 from flask_bootstrap import Bootstrap5
 from flask_wtf import FlaskForm
-from wtforms import StringField, SubmitField, RadioField, EmailField
+from wtforms import StringField, SubmitField, RadioField, EmailField, TextAreaField
 from wtforms.validators import DataRequired, Email
 import os
 from dotenv import load_dotenv
@@ -50,7 +50,7 @@ class AddForm(FlaskForm):
     author= StringField("Author", validators= [DataRequired()])
     rating= RadioField("Rating", validate_choice=True, choices= [1,2,3,4,5])
     genre= StringField("Genre", validators= [DataRequired()])
-    review_text= StringField("Review", validators= [DataRequired()])
+    review_text= TextAreaField("Review", validators= [DataRequired()])
     reviewer_email= EmailField("Email", validators=[DataRequired(), Email()])
     submit= SubmitField("Submit")
 
@@ -67,8 +67,10 @@ def add():
     if addform.validate_on_submit():
         review_book= db.session.execute(db.select(Book).where(Book.title == addform.title.data)).scalar()
         if review_book:
-            new_review= Review(email= addform.reviewer_email.data,rating= addform.rating.data, review_text= addform.review_text.data, book_id= review_book.id, book= review_book)
+            new_review = Review(email=addform.reviewer_email.data,rating=addform.rating.data,review_text=addform.review_text.data,book=review_book)
             db.session.add(new_review)
+            db.session.flush()
+            review_book.rating = db.session.query(db.func.avg(Review.rating)).filter(Review.book_id == review_book.id).scalar()
             db.session.commit()
         else:
             new_book = Book(title=addform.title.data, author=addform.author.data,genre=addform.genre.data , rating=addform.rating.data)
