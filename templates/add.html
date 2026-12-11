@@ -73,11 +73,19 @@
 
     /* author and genre boxes while they are locked */
     .form-control[readonly] { background: var(--bg-warm-tint); cursor: not-allowed; }
+
+    /* ---------- CKEditor in the review section ---------- */
+    .ck-editor__editable_inline { min-height: 220px; max-height: 480px; }
+    .ck.ck-editor { margin-bottom: 0.25rem; }
+    .ck.ck-editor__editable:not(.ck-editor__nested-editable).ck-focused { border-color: var(--border-ink); }
+
+    .word-counter { font-size: 0.85rem; color: var(--ink-muted); text-align: right; margin-bottom: 1rem; }
+    .word-counter.over { color: #B3261E; font-weight: 700; }
 </style>
 
 <h1>Describe your favorite book!</h1>
 
-<form method="POST">
+<form method="POST" id="review-form" novalidate>
     {{ form.hidden_tag() }}
 
     {% for field in form %}
@@ -95,9 +103,77 @@
             </div>
         {% elif field.name != 'csrf_token' %}
             {{ render_field(field) }}
+            {% if field.name == 'review_text' %}
+                <div id="word-counter" class="word-counter">0 / {{ max_words }} words</div>
+            {% endif %}
         {% endif %}
     {% endfor %}
 </form>
+
+<!-- CKEditor 5 (classic build) -->
+<script src="https://cdn.ckeditor.com/ckeditor5/41.4.2/classic/ckeditor.js"></script>
+
+<script>
+// ============================================================================
+//  CKEditor for the review box + word limit
+// ============================================================================
+(function () {
+    const MAX_WORDS= {{ max_words }};
+    const form= document.getElementById("review-form");
+    const reviewBox= document.getElementById("review_text");
+    const counter= document.getElementById("word-counter");
+    const submitBtn= form.querySelector("[type=submit]");
+    let editor= null;
+
+    // words in the editor: block tags become spaces, then the text is split on spaces
+    function countWords(htmlString) {
+        const spaced= htmlString.replace(/<\/(p|li|h2|h3|blockquote)>|<br\s*\/?>/gi, " ");
+        const text= new DOMParser().parseFromString(spaced, "text/html").body.textContent
+                        .replace(/\u00a0/g, " ").trim();
+        return text ? text.split(/\s+/).length : 0;
+    }
+
+    function updateCounter() {
+        const words= countWords(editor.getData());
+        const over= words > MAX_WORDS;
+        counter.textContent= words + " / " + MAX_WORDS + " words" + (over ? " — too long, please shorten it" : "");
+        counter.classList.toggle("over", over);
+        if (submitBtn) submitBtn.disabled= over;
+        return words;
+    }
+
+    ClassicEditor
+        .create(reviewBox, {
+            toolbar: ["heading", "|", "bold", "italic", "link", "|",
+                      "bulletedList", "numberedList", "blockQuote", "|", "undo", "redo"],
+            heading: {
+                options: [
+                    { model: "paragraph", title: "Paragraph", class: "ck-heading_paragraph" },
+                    { model: "heading2", view: "h2", title: "Heading", class: "ck-heading_heading2" },
+                    { model: "heading3", view: "h3", title: "Subheading", class: "ck-heading_heading3" }
+                ]
+            },
+            link: { addTargetToExternalLinks: true },
+            placeholder: "Write your review here..."
+        })
+        .then(ed => {
+            editor= ed;
+            editor.model.document.on("change:data", updateCounter);
+            updateCounter();
+        })
+        .catch(err => console.error("CKEditor failed to load:", err));
+
+    // make sure the textarea holds the latest editor content, and stop a too long review
+    form.addEventListener("submit", e => {
+        if (!editor) return;
+        if (countWords(editor.getData()) > MAX_WORDS) {
+            e.preventDefault();
+            return;
+        }
+        editor.updateSourceElement();
+    });
+})();
+</script>
 
 <script>
 (function () {
