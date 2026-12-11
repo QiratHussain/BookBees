@@ -26,7 +26,7 @@ db.init_app(app)
 class Book(db.Model):
     __tablename__ = "books"
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
-    title: Mapped[str] = mapped_column(String(50), nullable=False)
+    title: Mapped[str] = mapped_column(String(50), nullable=False, unique=True)
     genre: Mapped[str] = mapped_column(String(500), nullable=False)
     author: Mapped[str] = mapped_column(String(500), nullable=False)
     rating: Mapped[float] = mapped_column(Float, nullable=False)
@@ -76,6 +76,7 @@ def add():
                 new_book = Book(title=addform.title.data, author=addform.author.data,genre=addform.genre.data , rating=addform.rating.data)
                 new_review= Review(email= addform.reviewer_email.data,rating= addform.rating.data, review_text= addform.review_text.data, book_id= new_book.id, book= new_book)
                 db.session.add(new_book)
+                db.session.add(new_review)
                 db.session.commit()
 
         return redirect (url_for("home"))
