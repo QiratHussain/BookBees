@@ -1,0 +1,32 @@
+{% extends "base.html" %}
+{% from "bootstrap5/form.html" import render_field %}
+
+{% block title %}BookBees — Add Review{% endblock %}
+
+{% block content %}
+
+<h1>Describe your favorite book!</h1>
+
+<form method="POST">
+    {{ form.hidden_tag() }}
+
+    {% for field in form %}
+        {% if field.name == 'rating' %}
+            <div class="form-group">
+                {{ field.label }}
+                <div class="radio-options">
+                    {% for subfield in field %}
+                        <label class="radio-option">
+                            {{ subfield() }}
+                            {{ subfield.label.text }}
+                        </label>
+                    {% endfor %}
+                </div>
+            </div>
+        {% elif field.name != 'csrf_token' %}
+            {{ render_field(field) }}
+        {% endif %}
+    {% endfor %}
+</form>
+
+{% endblock %}

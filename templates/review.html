@@ -1,0 +1,64 @@
+{% extends "base.html" %}
+{% block title %}{{ book.title }} — BookBees{% endblock %}
+
+{% block content %}
+
+
+<a href="/" class="back-link">
+  <span aria-hidden="true">&larr;</span> Back to All Books
+</a>
+
+<!-- Book Header: Title + Rating in front of name, Genre as Subtitle -->
+<section class="book-detail-header" aria-labelledby="book-heading">
+  <div class="book-title-row">
+    <h1 id="book-heading" class="book-detail-title">{{ book.title }}</h1>
+    <span class="detail-rating-badge" aria-label="Average rating {{ book.rating }} out of 5">
+      <span class="rating-star" aria-hidden="true">&#9733;</span> {{ book.rating }} / 5
+    </span>
+  </div>
+
+  <div class="book-detail-subtitle">
+    <span class="detail-genre-pill">{{ book.genre }}</span>
+  </div>
+</section>
+
+<!-- Multiple Unclickable Reader Reviews -->
+<section class="reviews-section" aria-labelledby="reviews-heading">
+  <div class="shelf-header">
+    <h2 id="reviews-heading" class="shelf-title">Hive Notes &amp; Reviews</h2>
+    <span class="shelf-count">{{ reviews|length }} Review{{ 's' if reviews|length != 1 else '' }}</span>
+  </div>
+
+  {% if reviews %}
+    <div class="reviews-stack">
+      {% for review in reviews %}
+        <article class="review-card">
+          <div class="review-card-top">
+            <div class="reviewer-identity">
+              <span class="reviewer-avatar" aria-hidden="true">
+                {{ review.email[0] if review.email else 'B' }}
+              </span>
+              <span class="reviewer-email">{{ review.email }}</span>
+            </div>
+
+            <div class="review-card-meta">
+              <span class="review-index">#{{ "%02d"|format(loop.index) }}</span>
+              {% if review.rating %}
+                <span class="rating-badge" aria-label="Rated {{ review.rating }} out of 5">
+                  <span class="rating-star" aria-hidden="true">&#9733;</span> {{ review.rating }}
+                </span>
+              {% endif %}
+            </div>
+          </div>
+
+          <p class="review-text">{{ review.review_text }}</p>
+        </article>
+      {% endfor %}
+    </div>
+  {% else %}
+    <div class="empty-reviews">
+      No buzz on this book yet. Click <strong>+ Add Review</strong> in the top right to leave the first note!
+    </div>
+  {% endif %}
+</section>
+{% endblock %}

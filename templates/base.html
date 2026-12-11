@@ -1,0 +1,1196 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>{% block title %} {% endblock %} </title>
+
+  <!-- Editorial & Humanist Typography -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link
+    href="https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght@0,9..144,500;0,9..144,700;1,9..144,400&family=JetBrains+Mono:wght@500;600&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap"
+    rel="stylesheet"
+  />
+
+  <style>
+    /* ==========================================================================
+       1. DESIGN TOKENS & WARM HONEY-BLACK PALETTE
+       ========================================================================== */
+    :root {
+      --bg-paper: #FDF9EE;
+      --bg-card: #FFFDF7;
+      --bg-warm-tint: #F7ECCD;
+      --ink-primary: #14120E;
+      --ink-secondary: #3D3628;
+      --ink-muted: #706550;
+
+      /* Juicy Honey, Amber & Black Accents */
+      --accent-honey: #F5B800;
+      --accent-honey-hover: #E0A600;
+      --accent-amber: #C97A00;
+      --accent-honey-soft: #FFF0B8;
+      --accent-black: #14120E;
+      --accent-black-hover: #2B271F;
+
+      /* Borders, Shadows & Radii */
+      --border-sand: #E6D8B5;
+      --border-ink: #14120E;
+      --shadow-tactile: 4px 4px 0px #14120E;
+      --shadow-tactile-hover: 6px 6px 0px #F5B800;
+      --radius-lg: 18px;
+      --radius-md: 12px;
+      --radius-pill: 999px;
+
+      /* Typography */
+      --font-serif: 'Fraunces', Georgia, serif;
+      --font-sans: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, sans-serif;
+      --font-mono: 'JetBrains Mono', monospace;
+
+      --container-max: 1160px;
+    }
+
+    /* ==========================================================================
+       2. RESET & PAPER TEXTURE BASE
+       ========================================================================== */
+    *, *::before, *::after {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    html {
+      scroll-behavior: smooth;
+    }
+
+    body {
+      background-color: var(--bg-paper);
+      color: var(--ink-primary);
+      font-family: var(--font-sans);
+      line-height: 1.6;
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+      position: relative;
+      overflow-x: hidden;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    /* Subtle tactile paper-grain overlay */
+    body::before {
+      content: "";
+      position: fixed;
+      inset: 0;
+      pointer-events: none;
+      z-index: 9999;
+      opacity: 0.03;
+      background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 200 200' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='noiseFilter'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23noiseFilter)'/%3E%3C/svg%3E");
+    }
+
+    a {
+      color: inherit;
+      text-decoration: none;
+    }
+
+    img {
+      display: block;
+      max-width: 100%;
+    }
+
+    .container {
+      width: 100%;
+      max-width: var(--container-max);
+      margin: 0 auto;
+      padding: 0 1.5rem;
+    }
+
+    /* ==========================================================================
+       3. HEADER (Brandname Anchor with Bee Logo + Tagline + Add Button)
+       ========================================================================== */
+    .site-header {
+      border-bottom: 2px solid var(--border-ink);
+      background-color: rgba(253, 249, 238, 0.95);
+      backdrop-filter: blur(8px);
+      position: sticky;
+      top: 0;
+      z-index: 50;
+    }
+
+    .header-inner {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 1rem;
+      min-height: 78px;
+      padding-top: 0.65rem;
+      padding-bottom: 0.65rem;
+    }
+
+    .brand-link {
+      font-family: var(--font-serif);
+      font-size: 1.7rem;
+      font-weight: 700;
+      letter-spacing: -0.02em;
+      color: var(--ink-primary);
+      display: inline-flex;
+      align-items: center;
+      gap: 0.65rem;
+      flex-shrink: 0;
+    }
+
+    .bee-badge {
+      width: 38px;
+      height: 38px;
+      background-color: var(--accent-honey);
+      border: 1.75px solid var(--border-ink);
+      border-radius: 11px;
+      box-shadow: 2.5px 2.5px 0px var(--border-ink);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      transition: transform 0.25s cubic-bezier(0.34, 1.56, 0.64, 1), background-color 0.2s ease;
+    }
+
+    .brand-link:hover .bee-badge {
+      transform: rotate(-8deg) scale(1.08);
+      background-color: #FFD13B;
+    }
+
+    .header-tagline {
+      font-family: var(--font-mono);
+      font-size: 0.78rem;
+      font-weight: 600;
+      color: var(--ink-primary);
+      background-color: var(--accent-honey-soft);
+      border: 1.5px solid var(--border-ink);
+      border-radius: var(--radius-pill);
+      padding: 0.35rem 0.95rem;
+      text-align: center;
+    }
+
+    .btn-add {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.45rem;
+      background-color: var(--accent-black);
+      color: var(--accent-honey);
+      font-family: var(--font-sans);
+      font-weight: 700;
+      font-size: 0.92rem;
+      padding: 0.64rem 1.3rem;
+      border-radius: var(--radius-pill);
+      border: 1.75px solid var(--border-ink);
+      box-shadow: 3px 3px 0px var(--accent-honey);
+      cursor: pointer;
+      flex-shrink: 0;
+      transition: transform 0.18s ease, box-shadow 0.18s ease, background-color 0.18s ease;
+    }
+
+    .btn-add:hover {
+      background-color: var(--accent-black-hover);
+      transform: translate(-1.5px, -1.5px);
+      box-shadow: 4.5px 4.5px 0px var(--accent-honey);
+    }
+
+    .btn-add:active {
+      transform: translate(1.5px, 1.5px);
+      box-shadow: 1.5px 1.5px 0px var(--accent-honey);
+    }
+
+    /* ==========================================================================
+       4. MAIN CONTENT & HORIZONTAL HALF HERO BANNER
+       ========================================================================== */
+    main {
+      display: block;
+      width: 100%;
+      flex: 1 0 auto;
+      padding: 2.5rem 0 4.5rem;
+    }
+
+    .hero-banner {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      background-color: var(--bg-warm-tint);
+      border: 2px solid var(--border-ink);
+      border-radius: var(--radius-lg);
+      box-shadow: var(--shadow-tactile);
+      overflow: hidden;
+      margin-bottom: 3.5rem;
+    }
+
+    .hero-content {
+      padding: 3.25rem 3rem;
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+      gap: 1.15rem;
+      position: relative;
+    }
+
+    .hero-eyebrow {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.45rem;
+      align-self: flex-start;
+      font-family: var(--font-mono);
+      font-size: 0.78rem;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      background-color: var(--accent-black);
+      color: var(--accent-honey);
+      padding: 0.32rem 0.8rem;
+      border-radius: var(--radius-pill);
+      font-weight: 600;
+    }
+
+    .hero-title {
+      font-family: var(--font-serif);
+      font-size: clamp(2rem, 3.3vw, 2.8rem);
+      line-height: 1.12;
+      font-weight: 700;
+      letter-spacing: -0.025em;
+      color: var(--ink-primary);
+    }
+
+    .hero-title em {
+      font-style: italic;
+      font-weight: 700;
+      background: linear-gradient(180deg, transparent 58%, var(--accent-honey) 58%);
+      padding: 0 0.15rem;
+    }
+
+    .hero-copy {
+      font-size: 1.02rem;
+      color: var(--ink-secondary);
+      max-width: 44ch;
+    }
+
+    .hero-media {
+      position: relative;
+      min-height: 340px;
+      border-left: 2px solid var(--border-ink);
+      background-color: #1C1914;
+    }
+
+    .hero-media img {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      object-position: center;
+    }
+
+    /* Warm honey-gold atmospheric wash over hero photo */
+    .hero-media::after {
+      content: "";
+      position: absolute;
+      inset: 0;
+      background: linear-gradient(135deg, rgba(245, 184, 0, 0.22), rgba(20, 18, 14, 0.35));
+      pointer-events: none;
+    }
+
+    /* Floating Bee Stamp Badge on Hero Image */
+    .hero-bee-stamp {
+      position: absolute;
+      bottom: 1.25rem;
+      right: 1.25rem;
+      z-index: 2;
+      background-color: var(--accent-honey);
+      color: var(--ink-primary);
+      border: 2px solid var(--border-ink);
+      border-radius: var(--radius-pill);
+      box-shadow: 3px 3px 0px var(--border-ink);
+      padding: 0.45rem 0.95rem;
+      display: inline-flex;
+      align-items: center;
+      gap: 0.45rem;
+      font-family: var(--font-mono);
+      font-size: 0.78rem;
+      font-weight: 600;
+    }
+
+    /* ==========================================================================
+       5. SECTION HEADER & CLICKABLE BOOK CARDS GRID
+       ========================================================================== */
+    .shelf-section {
+      display: block;
+      width: 100%;
+      opacity: 1;
+      visibility: visible;
+    }
+
+    .shelf-header {
+      display: flex;
+      align-items: baseline;
+      justify-content: space-between;
+      margin-bottom: 1.75rem;
+      padding-bottom: 0.75rem;
+      border-bottom: 2px dashed var(--border-sand);
+    }
+
+    .shelf-title {
+      font-family: var(--font-serif);
+      font-size: 1.55rem;
+      font-weight: 700;
+      letter-spacing: -0.015em;
+    }
+
+    .shelf-count {
+      font-family: var(--font-mono);
+      font-size: 0.82rem;
+      color: var(--ink-muted);
+    }
+
+    .books-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(290px, 1fr));
+      gap: 1.75rem;
+      width: 100%;
+      opacity: 1;
+      visibility: visible;
+    }
+
+    /* Clickable Book Card */
+    .book-card {
+      display: flex;
+      flex-direction: column;
+      width: 100%;
+      min-height: 280px;
+      opacity: 1;
+      visibility: visible;
+      background-color: var(--bg-card);
+      border: 1.75px solid var(--border-ink);
+      border-radius: var(--radius-md);
+      box-shadow: var(--shadow-tactile);
+      overflow: hidden;
+      transition: transform 0.22s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.22s ease;
+    }
+
+    .book-card:hover {
+      transform: translate(-3px, -4px);
+      box-shadow: var(--shadow-tactile-hover);
+    }
+
+    .book-card:focus-visible {
+      outline: 3px solid var(--accent-honey);
+      outline-offset: 3px;
+    }
+
+    /* Tactile Illustrated Book Cover Header inside Card */
+    .book-cover-band {
+      height: 148px;
+      flex-shrink: 0;
+      padding: 1.25rem;
+      display: flex;
+      align-items: flex-end;
+      justify-content: space-between;
+      border-bottom: 1.75px solid var(--border-ink);
+      position: relative;
+      overflow: hidden;
+    }
+
+    .book-cover-band::before {
+      content: "";
+      position: absolute;
+      top: 0;
+      bottom: 0;
+      left: 16px;
+      width: 2px;
+      background-color: rgba(20, 18, 14, 0.22);
+    }
+
+    /* Warm Honey, Amber & Charcoal Card Cover Variants */
+    .cover-honey,
+    .cover-ochre {
+      background: linear-gradient(135deg, #FFD23F 0%, #F5B800 100%);
+      color: #14120E;
+    }
+
+    .cover-charcoal,
+    .cover-plum,
+    .cover-sage {
+      background: linear-gradient(135deg, #2D2922 0%, #14120E 100%);
+      color: #FFD23F;
+    }
+
+    .cover-amber,
+    .cover-terracotta,
+    .cover-rust {
+      background: linear-gradient(135deg, #F09D18 0%, #C97A00 100%);
+      color: #14120E;
+    }
+
+    .cover-cream,
+    .cover-sand {
+      background: linear-gradient(135deg, #F8ECC2 0%, #E8D28E 100%);
+      color: #14120E;
+    }
+
+    .cover-monogram {
+      font-family: var(--font-serif);
+      font-style: italic;
+      font-size: 3.1rem;
+      line-height: 1;
+      opacity: 0.3;
+      margin-left: 0.65rem;
+      user-select: none;
+    }
+
+    /* Yellow Background Badge for Card Numberings (01, 02, etc.) */
+    .cover-number {
+      font-family: var(--font-mono);
+      font-size: 0.82rem;
+      font-weight: 700;
+      letter-spacing: 0.04em;
+      background-color: var(--accent-honey);
+      color: var(--ink-primary);
+      border: 1.5px solid var(--border-ink);
+      box-shadow: 2px 2px 0px var(--border-ink);
+      border-radius: var(--radius-pill);
+      padding: 0.22rem 0.65rem;
+      line-height: 1.2;
+      z-index: 1;
+    }
+
+    .card-body {
+      padding: 1.35rem 1.4rem 1.45rem;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      flex: 1 1 auto;
+      gap: 1.15rem;
+      background-color: var(--bg-card);
+    }
+
+    .book-title {
+      font-family: var(--font-serif);
+      font-size: 1.32rem;
+      font-weight: 700;
+      line-height: 1.28;
+      color: var(--ink-primary);
+      transition: color 0.18s ease;
+    }
+
+    .book-card:hover .book-title {
+      color: var(--accent-amber);
+    }
+
+    .card-meta {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 0.75rem;
+      padding-top: 0.85rem;
+      border-top: 1px solid var(--border-sand);
+    }
+
+    /* Genre Pill */
+    .genre-pill {
+      font-family: var(--font-sans);
+      font-size: 0.78rem;
+      font-weight: 600;
+      padding: 0.28rem 0.75rem;
+      border-radius: var(--radius-pill);
+      background-color: var(--bg-warm-tint);
+      color: var(--ink-primary);
+      border: 1px solid var(--border-ink);
+      letter-spacing: 0.01em;
+    }
+
+    /* Rating Badge */
+    .rating-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.32rem;
+      font-family: var(--font-mono);
+      font-size: 0.84rem;
+      font-weight: 600;
+      padding: 0.26rem 0.68rem;
+      border-radius: var(--radius-pill);
+      background-color: var(--accent-black);
+      color: var(--accent-honey);
+      border: 1px solid var(--border-ink);
+    }
+
+    .rating-star {
+      color: var(--accent-honey);
+      font-size: 0.92rem;
+      line-height: 1;
+    }
+
+    /* ==========================================================================
+       6. FOOTER (Strictly Copyright Only)
+       ========================================================================== */
+    .site-footer {
+      border-top: 2px solid var(--border-ink);
+      padding: 1.75rem 1.5rem;
+      text-align: center;
+      font-size: 0.88rem;
+      font-weight: 500;
+      color: var(--ink-secondary);
+      background-color: var(--bg-warm-tint);
+      margin-top: auto;
+    }
+
+    /* ==========================================================================
+       7. RESPONSIVE ADAPTATIONS
+       ========================================================================== */
+    @media (max-width: 920px) {
+      .header-tagline {
+        display: none;
+      }
+    }
+
+    @media (max-width: 820px) {
+      .hero-banner {
+        grid-template-columns: 1fr;
+      }
+
+      .hero-content {
+        padding: 2.25rem 1.75rem;
+      }
+
+      .hero-media {
+        min-height: 240px;
+        border-left: none;
+        border-top: 2px solid var(--border-ink);
+      }
+    }
+
+    @media (max-width: 480px) {
+      .brand-link {
+        font-size: 1.45rem;
+      }
+
+      .btn-add {
+        padding: 0.55rem 1rem;
+        font-size: 0.86rem;
+      }
+
+      .books-grid {
+        grid-template-columns: 1fr;
+      }
+    }
+
+
+    /* ==========================================================================
+       8. GLOBAL PAGE LAYOUT & SPACING
+       ========================================================================== */
+
+    .page-container {
+      width: 100%;
+      max-width: var(--container-max);
+      margin: 0 auto;
+      padding: 1rem 1.5rem 2rem;
+    }
+
+    .page-content {
+      display: flex;
+      flex-direction: column;
+      gap: 2rem;
+    }
+
+    .page-header {
+      display: flex;
+      flex-direction: column;
+      gap: 0.55rem;
+      margin-bottom: 0.75rem;
+    }
+
+    .page-title {
+      font-family: var(--font-serif);
+      font-size: clamp(1.9rem, 4vw, 2.6rem);
+      font-weight: 700;
+      line-height: 1.15;
+      letter-spacing: -0.025em;
+      color: var(--ink-primary);
+    }
+
+    .page-description {
+      max-width: 60ch;
+      color: var(--ink-muted);
+      font-size: 0.98rem;
+    }
+
+    .content-section {
+      margin-bottom: 2.5rem;
+    }
+
+    .section-title {
+      margin-bottom: 1.25rem;
+      font-family: var(--font-serif);
+      font-size: 1.55rem;
+      font-weight: 700;
+      color: var(--ink-primary);
+    }
+
+
+    /* ==========================================================================
+       9. UNIVERSAL FORMS
+       ========================================================================== */
+
+    .form-card {
+      width: 100%;
+      max-width: 680px;
+      margin: 0 auto;
+      padding: 2rem;
+      background: var(--bg-card);
+      border: 1.75px solid var(--border-ink);
+      border-radius: var(--radius-lg);
+      box-shadow: var(--shadow-tactile);
+    }
+
+    .form-group {
+      display: flex;
+      flex-direction: column;
+      gap: 0.5rem;
+      margin-bottom: 1.5rem;
+    }
+
+    .form-group label {
+      color: var(--ink-primary);
+      font-size: 0.9rem;
+      font-weight: 700;
+    }
+
+    .form-control {
+      width: 100%;
+      padding: 0.85rem 1rem;
+      color: var(--ink-primary);
+      background: var(--bg-paper);
+      border: 1.5px solid var(--border-sand);
+      border-radius: var(--radius-md);
+      outline: none;
+      font-family: var(--font-sans);
+      font-size: 0.95rem;
+      transition: border-color 0.2s ease,
+                  box-shadow 0.2s ease,
+                  background-color 0.2s ease;
+    }
+
+    .form-control:hover {
+      border-color: var(--accent-amber);
+    }
+
+    .form-control:focus {
+      border-color: var(--accent-amber);
+      background: var(--bg-card);
+      box-shadow: 0 0 0 3px var(--accent-honey-soft);
+    }
+
+    .form-control::placeholder {
+      color: var(--ink-muted);
+      opacity: 0.65;
+    }
+
+    textarea.form-control {
+      min-height: 140px;
+      resize: vertical;
+    }
+
+    select.form-control {
+      cursor: pointer;
+    }
+
+    .form-help {
+      color: var(--ink-muted);
+      font-size: 0.8rem;
+    }
+
+    .form-error {
+      color: #B83B32;
+      font-size: 0.82rem;
+      font-weight: 600;
+    }
+
+    .form-group.has-error .form-control {
+      border-color: #B83B32;
+      background: #FFF5F2;
+    }
+
+    .form-actions {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 0.85rem;
+      margin-top: 1.75rem;
+    }
+
+
+    /* ==========================================================================
+       10. UNIVERSAL BUTTON SYSTEM
+       ========================================================================== */
+
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 0.5rem;
+      padding: 0.72rem 1.35rem;
+      border: 1.75px solid var(--border-ink);
+      border-radius: var(--radius-pill);
+      font-family: var(--font-sans);
+      font-size: 0.92rem;
+      font-weight: 700;
+      text-decoration: none;
+      cursor: pointer;
+      transition: transform 0.2s ease,
+                  box-shadow 0.2s ease,
+                  background-color 0.2s ease;
+    }
+
+    .btn-primary {
+      color: var(--accent-honey);
+      background: var(--accent-black);
+      box-shadow: 3px 3px 0 var(--accent-honey);
+    }
+
+    .btn-primary:hover {
+      color: var(--accent-honey);
+      background: var(--accent-black-hover);
+      transform: translate(-2px, -2px);
+      box-shadow: 5px 5px 0 var(--accent-honey);
+    }
+
+    .btn-secondary {
+      color: var(--ink-primary);
+      background: var(--accent-honey);
+      box-shadow: 3px 3px 0 var(--border-ink);
+    }
+
+    .btn-secondary:hover {
+      color: var(--ink-primary);
+      background: #FFD13B;
+      transform: translate(-2px, -2px);
+      box-shadow: 5px 5px 0 var(--border-ink);
+    }
+
+    .btn-outline {
+      color: var(--ink-primary);
+      background: transparent;
+      box-shadow: 2px 2px 0 var(--border-ink);
+    }
+
+    .btn-outline:hover {
+      color: var(--ink-primary);
+      background: var(--bg-warm-tint);
+      transform: translate(-1px, -1px);
+    }
+
+    .btn-danger {
+      color: #FFFFFF;
+      background: #B83B32;
+      box-shadow: 3px 3px 0 var(--border-ink);
+    }
+
+    .btn-danger:hover {
+      color: #FFFFFF;
+      background: #982C25;
+      transform: translate(-2px, -2px);
+    }
+
+    .btn:active {
+      transform: translate(1px, 1px);
+      box-shadow: 1px 1px 0 var(--border-ink);
+    }
+
+    .btn:focus-visible {
+      outline: 3px solid var(--accent-honey);
+      outline-offset: 3px;
+    }
+
+    .btn:disabled,
+    .btn[aria-disabled="true"] {
+      opacity: 0.5;
+      cursor: not-allowed;
+      transform: none;
+      box-shadow: none;
+    }
+
+
+    /* ==========================================================================
+       11. UNIVERSAL CARDS & PANELS
+       ========================================================================== */
+
+    .card {
+      padding: 1.5rem;
+      background: var(--bg-card);
+      border: 1.75px solid var(--border-ink);
+      border-radius: var(--radius-md);
+      box-shadow: var(--shadow-tactile);
+    }
+
+    .card-hover {
+      transition: transform 0.2s ease, box-shadow 0.2s ease;
+    }
+
+    .card-hover:hover {
+      transform: translate(-2px, -3px);
+      box-shadow: var(--shadow-tactile-hover);
+    }
+
+    .card-title {
+      margin-bottom: 0.65rem;
+      color: var(--ink-primary);
+      font-family: var(--font-serif);
+      font-size: 1.3rem;
+      font-weight: 700;
+    }
+
+    .card-description {
+      color: var(--ink-muted);
+      font-size: 0.92rem;
+    }
+
+    .info-panel {
+      padding: 1.25rem;
+      background: var(--bg-warm-tint);
+      border: 1.5px solid var(--border-sand);
+      border-radius: var(--radius-md);
+    }
+
+
+    /* ==========================================================================
+       12. ALERTS & FLASH MESSAGES
+       ========================================================================== */
+
+    .alert {
+      margin-bottom: 1.25rem;
+      padding: 1rem 1.25rem;
+      border: 1.5px solid var(--border-ink);
+      border-radius: var(--radius-md);
+      font-size: 0.9rem;
+      font-weight: 600;
+      box-shadow: 2px 2px 0 var(--border-ink);
+    }
+
+    .alert-success {
+      color: #285B30;
+      background: #E6F3DF;
+    }
+
+    .alert-error {
+      color: #922F25;
+      background: #FCE5DF;
+    }
+
+    .alert-warning {
+      color: #765000;
+      background: var(--accent-honey-soft);
+    }
+
+    .alert-info {
+      color: #28535B;
+      background: #E6F0F2;
+    }
+
+
+    /* ==========================================================================
+       13. RESPONSIVE GLOBAL COMPONENTS
+       ========================================================================== */
+
+    @media (max-width: 600px) {
+      .page-container {
+        padding: 0.5rem 1rem 1.5rem;
+      }
+
+      .page-content {
+        gap: 1.5rem;
+      }
+
+      .form-card {
+        padding: 1.35rem;
+      }
+
+      .card {
+        padding: 1.15rem;
+      }
+
+      .btn {
+        padding: 0.68rem 1.1rem;
+        font-size: 0.88rem;
+      }
+
+      .form-actions {
+        align-items: stretch;
+      }
+    }
+    .radio-options {
+    display: flex;
+    flex-direction: row;
+    gap: 20px;
+    flex-wrap: wrap;
+}
+
+.radio-option {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    cursor: pointer;
+}
+
+.radio-option input[type="radio"] {
+    width: auto;
+    margin: 0;
+}
+
+  /* ==========================================================================
+     BOOK DETAIL & READER REVIEWS (Extends BookBees base.html)
+     ========================================================================== */
+  .back-link {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.45rem;
+    font-family: var(--font-mono);
+    font-size: 0.82rem;
+    font-weight: 600;
+    color: var(--ink-primary);
+    background-color: var(--bg-card);
+    border: 1.5px solid var(--border-ink);
+    border-radius: var(--radius-pill);
+    padding: 0.38rem 0.9rem;
+    box-shadow: 2.5px 2.5px 0px var(--border-ink);
+    margin-bottom: 1.5rem;
+    transition: transform 0.16s ease, box-shadow 0.16s ease, background-color 0.16s ease;
+  }
+
+  .back-link:hover {
+    background-color: var(--accent-honey);
+    transform: translate(-1.5px, -1.5px);
+    box-shadow: 4px 4px 0px var(--border-ink);
+  }
+
+  /* Book Overview Header Box */
+  .book-detail-header {
+    background-color: var(--bg-card);
+    border: 2px solid var(--border-ink);
+    border-radius: var(--radius-lg);
+    box-shadow: var(--shadow-tactile);
+    padding: 2.25rem 2.5rem;
+    margin-bottom: 2.75rem;
+    position: relative;
+    overflow: hidden;
+  }
+
+  /* Top honey accent bar */
+  .book-detail-header::before {
+    content: "";
+    position: absolute;
+    top: 0;
+    left: 0;
+    right: 0;
+    height: 10px;
+    background: linear-gradient(90deg, var(--accent-honey) 0%, #FFD23F 100%);
+    border-bottom: 1.75px solid var(--border-ink);
+  }
+
+  .book-title-row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 1rem;
+    margin-top: 0.35rem;
+    margin-bottom: 0.85rem;
+  }
+
+  .book-detail-title {
+    font-family: var(--font-serif);
+    font-size: clamp(1.9rem, 3.4vw, 2.7rem);
+    font-weight: 700;
+    line-height: 1.15;
+    letter-spacing: -0.025em;
+    color: var(--ink-primary);
+  }
+
+  /* Prominent Rating Badge beside the Title */
+  .detail-rating-badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.4rem;
+    font-family: var(--font-mono);
+    font-size: 1rem;
+    font-weight: 700;
+    padding: 0.38rem 0.9rem;
+    border-radius: var(--radius-pill);
+    background-color: var(--accent-black);
+    color: var(--accent-honey);
+    border: 1.75px solid var(--border-ink);
+    box-shadow: 2.5px 2.5px 0px var(--accent-honey);
+  }
+
+  .book-detail-subtitle {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.75rem;
+  }
+
+  .detail-genre-pill {
+    font-family: var(--font-sans);
+    font-size: 0.86rem;
+    font-weight: 700;
+    padding: 0.34rem 0.95rem;
+    border-radius: var(--radius-pill);
+    background-color: var(--accent-honey-soft);
+    color: var(--ink-primary);
+    border: 1.5px solid var(--border-ink);
+  }
+
+  /* Reviews List Section */
+  .reviews-section {
+    display: block;
+    width: 100%;
+  }
+
+  .reviews-stack {
+    display: flex;
+    flex-direction: column;
+    gap: 1.35rem;
+  }
+
+  /* Unclickable Review Card */
+  .review-card {
+    background-color: var(--bg-card);
+    border: 1.75px solid var(--border-ink);
+    border-radius: var(--radius-md);
+    box-shadow: 3.5px 3.5px 0px var(--border-ink);
+    padding: 1.5rem 1.75rem;
+    cursor: default;
+    user-select: text;
+  }
+
+  .review-card-top {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem;
+    padding-bottom: 0.9rem;
+    margin-bottom: 1rem;
+    border-bottom: 1.5px dashed var(--border-sand);
+  }
+
+  .reviewer-identity {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.65rem;
+  }
+
+  .reviewer-avatar {
+    width: 34px;
+    height: 34px;
+    border-radius: 50%;
+    background-color: var(--accent-honey);
+    color: var(--ink-primary);
+    border: 1.5px solid var(--border-ink);
+    font-family: var(--font-mono);
+    font-size: 0.82rem;
+    font-weight: 700;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    text-transform: uppercase;
+    flex-shrink: 0;
+  }
+
+  .reviewer-email {
+    font-family: var(--font-mono);
+    font-size: 0.86rem;
+    font-weight: 600;
+    color: var(--ink-primary);
+    word-break: break-all;
+  }
+
+  .review-card-meta {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.65rem;
+  }
+
+  .review-index {
+    font-family: var(--font-mono);
+    font-size: 0.78rem;
+    font-weight: 700;
+    background-color: var(--accent-honey);
+    color: var(--ink-primary);
+    border: 1.5px solid var(--border-ink);
+    border-radius: var(--radius-pill);
+    padding: 0.18rem 0.58rem;
+  }
+
+  .review-text {
+    font-family: var(--font-sans);
+    font-size: 1rem;
+    line-height: 1.68;
+    color: var(--ink-secondary);
+    white-space: pre-line;
+  }
+
+  .empty-reviews {
+    background-color: var(--bg-warm-tint);
+    border: 1.75px dashed var(--border-ink);
+    border-radius: var(--radius-md);
+    padding: 2.25rem 1.5rem;
+    text-align: center;
+    color: var(--ink-secondary);
+    font-size: 0.98rem;
+  }
+
+  @media (max-width: 600px) {
+    .book-detail-header {
+      padding: 1.85rem 1.35rem;
+    }
+
+    .review-card {
+      padding: 1.25rem 1.2rem;
+    }
+  }
+  </style>
+</head>
+<body>
+
+
+  <!-- ========================================================================
+       HEADER: Brandname Anchor with Bee Logo, Tagline & Single Add Button
+       ======================================================================== -->
+       <header class="site-header">
+        <div class="container header-inner">
+          <a href="/" class="brand-link" aria-label="BookBees Home">
+            <span class="bee-badge" aria-hidden="true">
+              <!-- Custom Crisp Bee Emblem SVG -->
+              <svg width="24" height="24" viewBox="0 0 32 32" fill="none" xmlns="http://www.w3.org/2000/svg">
+                <ellipse cx="10.5" cy="11" rx="5.5" ry="3.5" transform="rotate(-28 10.5 11)" fill="#FFFDF7" stroke="#14120E" stroke-width="2"/>
+                <ellipse cx="21.5" cy="11" rx="5.5" ry="3.5" transform="rotate(28 21.5 11)" fill="#FFFDF7" stroke="#14120E" stroke-width="2"/>
+                <path d="M14 7.5C13 5 11.2 4.5 10 4.5" stroke="#14120E" stroke-width="2" stroke-linecap="round"/>
+                <path d="M18 7.5C19 5 20.8 4.5 22 4.5" stroke="#14120E" stroke-width="2" stroke-linecap="round"/>
+                <rect x="10.5" y="8" width="11" height="17" rx="5.5" fill="#F5B800" stroke="#14120E" stroke-width="2"/>
+                <path d="M11 13.5H21" stroke="#14120E" stroke-width="2.3"/>
+                <path d="M11 18H21" stroke="#14120E" stroke-width="2.3"/>
+                <path d="M16 25V27.5" stroke="#14120E" stroke-width="2" stroke-linecap="round"/>
+              </svg>
+            </span>
+            BookBees
+          </a>
+    
+          <a href="{{url_for('add')}}" class="btn-add">
+            <span aria-hidden="true">+</span> Add Review
+          </a>
+        </div>
+      </header>
+
+      <main>
+        <div class="page-container">
+            <div class="page-content">
+                {% block content %}
+                {% endblock %}
+            </div>
+        </div>
+    </main>
+  <!-- ========================================================================
+       FOOTER: Strictly Copyright Only
+       ======================================================================== -->
+  <footer class="site-footer">
+    &copy; 2026 BookBees. All rights reserved.
+  </footer>
+
+</body>
+</html>
