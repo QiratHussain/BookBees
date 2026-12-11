@@ -8,7 +8,7 @@ from dotenv import load_dotenv
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship
 from flask_sqlalchemy import SQLAlchemy
 from typing import List
-from sqlalchemy import Integer, String, Float, ForeignKey, DateTime, Boolean 
+from sqlalchemy import Integer, String, Float, ForeignKey
 load_dotenv()
 # ---------------------------------------- CONFIG ----------------------------------------
 app= Flask(__name__)
@@ -44,11 +44,11 @@ class Review(db.Model):
 
 with app.app_context():
     db.create_all()
-# ---------------------------------------- ROUTES ----------------------------------------
+# ---------------------------------------- FORMS ----------------------------------------
 class AddForm(FlaskForm):
     title= StringField("Title", validators= [DataRequired()])
     author= StringField("Author", validators= [DataRequired()])
-    rating= RadioField("Rating", validate_choice=True, choices= [1,2,3,4,5])
+    rating= RadioField("Rating", validate_choice=True, choices= [1,2,3,4,5], coerce=int)
     genre= StringField("Genre", validators= [DataRequired()])
     review_text= TextAreaField("Review", validators= [DataRequired()])
     reviewer_email= EmailField("Email", validators=[DataRequired(), Email()])
@@ -90,9 +90,7 @@ def review_page(book_id):
 # ============================================================================================
 if __name__=="__main__":
     app.run(debug=True)
-
-# TODO: 3. calculate average rating per book object
-# TODO: 4. store all the reviewers email, name and rating per review
-# TODO: 5. show all the reviews available per book
+    
+# allow for already available books
 # ckeditor in review
 # stop writing after 2000 words

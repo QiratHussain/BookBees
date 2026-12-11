@@ -13,13 +13,13 @@
   <div class="book-title-row">
     <h1 id="book-heading" class="book-detail-title">{{ book.title }}</h1>
     <span class="detail-rating-badge" aria-label="Average rating {{ book.rating }} out of 5">
-      <span class="rating-star" aria-hidden="true">&#9733;</span> {{ book.rating }} / 5
+      <span class="rating-star" aria-hidden="true">&#9733;</span> {{ book.rating|round(1) }} / 5
     </span>
   </div>
 
   <div class="book-detail-subtitle">
     <span class="detail-genre-pill">{{ book.genre }}</span>
-    <span class="detail-genre-pill">{{ book.genre }}</span>
+    <span class="detail-genre-pill">{{ book.author }}</span>
   </div>
 </section>
 
