@@ -9,6 +9,10 @@ from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship
 from flask_sqlalchemy import SQLAlchemy
 from typing import List
 from sqlalchemy import Integer, String, Float, ForeignKey
+import os
+import ssl
+from urllib.parse import urlsplit, urlunsplit
+import pg8000.native
 load_dotenv()
 # ---------------------------------------- CONFIG ----------------------------------------
 app= Flask(__name__)
@@ -16,10 +20,21 @@ Bootstrap5(app)
 app.config["SECRET_KEY"] = os.getenv("CSRF_KEY")
 
 # ---------------------------------------- DATABASE ----------------------------------------
+def build_db_url(raw: str) -> str:
+    # Neon gives postgresql://...?sslmode=require&channel_binding=require
+    # SQLAlchemy needs the pg8000 driver name, and pg8000 can't read the ?query part
+    parts = urlsplit(raw)
+    return urlunsplit(("postgresql+pg8000", parts.netloc, parts.path, "", ""))
+
 class Base(DeclarativeBase):
     pass
 
-app.config['SQLALCHEMY_DATABASE_URI'] = "sqlite:///bookbees.db"
+app.config["SQLALCHEMY_DATABASE_URI"] = build_db_url(os.environ["DATABASE_URL"])
+app.config["SQLALCHEMY_ENGINE_OPTIONS"] = {
+    "connect_args": {"ssl_context": ssl.create_default_context()},
+    "pool_pre_ping": True,   # Neon suspends idle compute, this reconnects cleanly
+    "pool_recycle": 300,
+}
 db = SQLAlchemy(model_class=Base)
 db.init_app(app)
 
