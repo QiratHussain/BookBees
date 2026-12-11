@@ -57,27 +57,25 @@ class AddForm(FlaskForm):
 # ---------------------------------------- ROUTES ----------------------------------------
 @app.route("/")
 def home():
-    with app.app_context():
-        result = db.session.execute(db.select(Book).order_by(Book.id))
-        all_books = result.scalars()
-        return render_template("index.html", books= all_books)
+    result = db.session.execute(db.select(Book).order_by(Book.id))
+    all_books = result.scalars()
+    return render_template("index.html", books= all_books)
 
 @app.route("/add", methods= ['POST','GET'])
 def add():
     addform= AddForm()
     if addform.validate_on_submit():
-        with app.app_context():
-            review_book= db.session.execute(db.select(Book).where(Book.title == addform.title.data)).scalar()
-            if review_book:
-                new_review= Review(email= addform.reviewer_email.data,rating= addform.rating.data, review_text= addform.review_text.data, book_id= review_book.id, book= review_book)
-                db.session.add(new_review)
-                db.session.commit()
-            else:
-                new_book = Book(title=addform.title.data, author=addform.author.data,genre=addform.genre.data , rating=addform.rating.data)
-                new_review= Review(email= addform.reviewer_email.data,rating= addform.rating.data, review_text= addform.review_text.data, book_id= new_book.id, book= new_book)
-                db.session.add(new_book)
-                db.session.add(new_review)
-                db.session.commit()
+        review_book= db.session.execute(db.select(Book).where(Book.title == addform.title.data)).scalar()
+        if review_book:
+            new_review= Review(email= addform.reviewer_email.data,rating= addform.rating.data, review_text= addform.review_text.data, book_id= review_book.id, book= review_book)
+            db.session.add(new_review)
+            db.session.commit()
+        else:
+            new_book = Book(title=addform.title.data, author=addform.author.data,genre=addform.genre.data , rating=addform.rating.data)
+            new_review= Review(email= addform.reviewer_email.data,rating= addform.rating.data, review_text= addform.review_text.data, book_id= new_book.id, book= new_book)
+            db.session.add(new_book)
+            db.session.add(new_review)
+            db.session.commit()
 
         return redirect (url_for("home"))
     return render_template("add.html", form= addform)
