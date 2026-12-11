@@ -1,8 +1,8 @@
-from flask import Flask, render_template, redirect, url_for
+from flask import Flask, render_template, redirect, url_for, request, jsonify
 from flask_bootstrap import Bootstrap5
 from flask_wtf import FlaskForm
 from wtforms import StringField, SubmitField, RadioField, EmailField, TextAreaField
-from wtforms.validators import DataRequired, Email
+from wtforms.validators import DataRequired, Email, Optional, Length
 import os
 from dotenv import load_dotenv
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship
@@ -46,10 +46,14 @@ with app.app_context():
     db.create_all()
 # ---------------------------------------- FORMS ----------------------------------------
 class AddForm(FlaskForm):
-    title= StringField("Title", validators= [DataRequired()])
-    author= StringField("Author", validators= [DataRequired()])
-    rating= RadioField("Rating", validate_choice=True, choices= [1,2,3,4,5], coerce=int)
-    genre= StringField("Genre", validators= [DataRequired()])
+    # autocomplete off = hides the browser's own popup, add.html draws our own dropdown
+    title= StringField("Title", validators= [DataRequired(), Length(max=50)], render_kw= {"autocomplete": "off"})
+    # author and genre are Optional here because for an already reviewed book they come from the database
+    # (the add route below makes them required only when the book is new)
+    author= StringField("Author", validators= [Optional(), Length(max=500)])
+    # (value, label) pairs, a plain [1,2,3,4,5] crashes on newer wtforms. coerce= int turns "4" into 4
+    rating= RadioField("Rating", validate_choice=True, choices= [(1,"1"),(2,"2"),(3,"3"),(4,"4"),(5,"5")], coerce= int)
+    genre= StringField("Genre", validators= [Optional(), Length(max=500)])
     review_text= TextAreaField("Review", validators= [DataRequired()])
     reviewer_email= EmailField("Email", validators=[DataRequired(), Email()])
     submit= SubmitField("Submit")
@@ -61,19 +65,40 @@ def home():
     all_books = result.scalars()
     return render_template("index.html", books= all_books)
 
+# gives the dropdown in add.html its suggestions, e.g. /search_books?q=dun
+@app.route("/search_books")
+def search_books():
+    typed= request.args.get("q", "").strip()
+    if len(typed) < 2:
+        return jsonify([])
+    found= db.session.execute(db.select(Book).where(Book.title.icontains(typed, autoescape=True)).order_by(Book.title).limit(8)).scalars()
+    return jsonify([{"title": b.title, "author": b.author, "genre": b.genre} for b in found])
+
 @app.route("/add", methods= ['POST','GET'])
 def add():
     addform= AddForm()
     if addform.validate_on_submit():
-        review_book= db.session.execute(db.select(Book).where(Book.title == addform.title.data)).scalar()
+        title= addform.title.data.strip()
+        # lower() on both sides so "dune" and "Dune" are the same book
+        review_book= db.session.execute(db.select(Book).where(db.func.lower(Book.title) == title.lower())).scalar()
         if review_book:
+            # old book: the author and genre sent by the form are ignored, the database ones stay
             new_review = Review(email=addform.reviewer_email.data,rating=addform.rating.data,review_text=addform.review_text.data,book=review_book)
             db.session.add(new_review)
             db.session.flush()
             review_book.rating = db.session.query(db.func.avg(Review.rating)).filter(Review.book_id == review_book.id).scalar()
             db.session.commit()
         else:
-            new_book = Book(title=addform.title.data, author=addform.author.data,genre=addform.genre.data , rating=addform.rating.data)
+            # new book: now author and genre are a must
+            author= (addform.author.data or "").strip()
+            genre= (addform.genre.data or "").strip()
+            if not author:
+                addform.author.errors.append("Author is required for a new book.")
+            if not genre:
+                addform.genre.errors.append("Genre is required for a new book.")
+            if not author or not genre:
+                return render_template("add.html", form= addform)
+            new_book = Book(title=title, author=author,genre=genre , rating=addform.rating.data)
             new_review= Review(email= addform.reviewer_email.data,rating= addform.rating.data, review_text= addform.review_text.data, book_id= new_book.id, book= new_book)
             db.session.add(new_book)
             db.session.add(new_review)
@@ -84,13 +109,15 @@ def add():
 
 @app.route("/review_page/<int:book_id>")
 def review_page(book_id):
-    book_selected = db.get_or_404(Book, book_id)
+    book_selected= db.session.execute(db.select(Book).where(Book.id ==book_id)).scalar()
     book_reviews=  db.session.execute(db.select(Review).where(Review.book_id ==book_id)).scalars().all()
     return render_template("review.html", book= book_selected, reviews= book_reviews)
 # ============================================================================================
 if __name__=="__main__":
     app.run(debug=True)
-    
-# allow for already available books
+
+# TODO: 3. calculate average rating per book object
+# TODO: 4. store all the reviewers email, name and rating per review
+# TODO: 5. show all the reviews available per book
 # ckeditor in review
 # stop writing after 2000 words
