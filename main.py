@@ -306,14 +306,29 @@ class VideoForm(FlaskForm):
             raise ValidationError("That doesn't look like a real MP4 or WebM video.")
 
 # ---------------------------------------- ROUTES ----------------------------------------
+SEARCH_MAX_CHARS = 100   # longest search text we look at
+SEARCH_MAX_WORDS = 6     # only the first few words of a search are used
+
 @app.route("/")
 def home():
     # a book shows up once it has a written review or an approved video
     # (a book that was created by a video which is still waiting for approval stays hidden)
     visible = or_(Book.reviews.any(), Book.videos.any(Video.approved.is_(True)))
-    result = db.session.execute(db.select(Book).where(visible).order_by(Book.id))
-    all_books = result.scalars()
-    return render_template("index.html", books= all_books)
+    query = db.select(Book).where(visible)
+
+    # search box on the home page: /?q=dune
+    # every word typed must appear in the title, the author or the genre (so "frank herbert dune" finds Dune)
+    typed = request.args.get("q", "").strip()[:SEARCH_MAX_CHARS]
+    for word in typed.split()[:SEARCH_MAX_WORDS]:
+        query = query.where(or_(
+            Book.title.icontains(word, autoescape=True),    # autoescape: a typed % or _ is just a letter
+            Book.author.icontains(word, autoescape=True),
+            Book.genre.icontains(word, autoescape=True),
+        ))
+
+    # .all() (not the lazy scalars() result) so the template can count the books with |length
+    all_books = db.session.execute(query.order_by(Book.id)).scalars().all()
+    return render_template("index.html", books= all_books, q= typed)
 
 # gives the dropdown in add.html its suggestions, e.g. /search_books?q=dun
 @app.route("/search_books")
@@ -486,4 +501,3 @@ def admin_logout():
 # ============================================================================================
 if __name__=="__main__":
     app.run()
-    

@@ -1,6 +1,7 @@
 {% extends "base.html" %}
 {% block title %} BookBees — Book worms are outdated, join the BookBees {% endblock %}
 {% block content %}
+<link rel="stylesheet" href="{{ url_for('static', filename='css/home-search.css') }}">
 
   <!-- ========================================================================
        MAIN BODY
@@ -23,7 +24,7 @@
               Buzz-worthy notes, sharp ratings, and honest reviews from readers who actually finish the books on their nightstand.
             </p>
           </div>
-    
+
           <div class="hero-media">
             <img src="{{ url_for('static', filename='images/hero.jpg') }}" alt="Warm sunlit stack of hardcover books on a wooden table">
             <div class="hero-bee-stamp" aria-hidden="true">
@@ -37,13 +38,45 @@
             </div>
           </div>
         </section>
+
+    <!-- Search: sends ?q=... to the home page, main.py does the filtering -->
+    <section class="home-search" aria-label="Search books">
+      <form class="home-search-form" action="{{ url_for('home') }}" method="get" role="search">
+        <div class="search-field">
+          <svg class="search-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true">
+            <circle cx="11" cy="11" r="7"/>
+            <path d="M20 20L16.5 16.5"/>
+          </svg>
+          <input type="search" name="q" id="home-search-input" class="search-input"
+                 value="{{ q }}" maxlength="100" autocomplete="off"
+                 placeholder="Search by title, author or genre"
+                 aria-label="Search books by title, author or genre">
+          {% if q %}
+          <a href="{{ url_for('home') }}" class="search-clear" aria-label="Clear search" title="Clear search">&times;</a>
+          {% endif %}
+        </div>
+        <button type="submit" class="btn btn-primary search-submit">Search</button>
+      </form>
+
+      {% if q %}
+      <p class="search-summary" role="status">
+        {% if books %}
+          Showing {{ books|length }} {{ 'book' if books|length == 1 else 'books' }} for <strong>&ldquo;{{ q }}&rdquo;</strong>
+        {% else %}
+          No books found for <strong>&ldquo;{{ q }}&rdquo;</strong>
+        {% endif %}
+      </p>
+      {% endif %}
+    </section>
+
     <!-- Clickable Book Cards Shelf -->
     <section class="shelf-section" aria-labelledby="shelf-heading">
         <div class="shelf-header">
-          <h2 id="shelf-heading" class="shelf-title">Recent Reviews</h2>
-          <span class="shelf-count">Reviews</span>
+          <h2 id="shelf-heading" class="shelf-title">{{ 'Search Results' if q else 'Recent Reviews' }}</h2>
+          <span class="shelf-count">{{ books|length }} {{ 'book' if books|length == 1 else 'books' }}</span>
         </div>
-  
+
+{% if books %}
         <div class="books-grid">
 {% for book in books %}
 
@@ -61,7 +94,20 @@
               </div>
             </div>
           </a>
-  
 
 {% endfor %}
+        </div>
+{% elif q %}
+        <div class="no-results">
+          <p>Nothing on the shelf matches <strong>&ldquo;{{ q }}&rdquo;</strong>.</p>
+          <p>Try a different word, or <a href="{{ url_for('home') }}" class="inline-link">see all books</a>.
+             Can't find the one you love? <a href="{{ url_for('add') }}" class="inline-link">Be the first to review it</a>.</p>
+        </div>
+{% else %}
+        <div class="no-results">
+          <p>No books yet. <a href="{{ url_for('add') }}" class="inline-link">Add the first review</a>.</p>
+        </div>
+{% endif %}
+    </section>
+  </main>
   {% endblock %}
