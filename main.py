@@ -10,7 +10,7 @@ from flask_sqlalchemy import SQLAlchemy
 from typing import List, Optional as Opt
 from datetime import datetime, timezone
 from functools import wraps
-from sqlalchemy import Integer, String, Float, ForeignKey, Text, Boolean, DateTime, or_
+from sqlalchemy import Integer, String, Float, ForeignKey, Text, Boolean, DateTime, or_, inspect
 from werkzeug.exceptions import RequestEntityTooLarge
 import os
 import re
@@ -131,8 +131,36 @@ class Video(db.Model):
         return "video/webm" if self.video_url.lower().endswith(".webm") else "video/mp4"
 
 
+# create_all() only creates MISSING TABLES, it never adds a column to a table that already exists.
+# A database made by an older version of the app can therefore lack columns the models expect, and every
+# page that reads that table fails with "Internal Server Error" (e.g. the book page and reviews.name).
+# Each entry here is added at start-up if it is missing. Old rows get the DEFAULT, so nothing is lost.
+COLUMN_UPGRADES = [
+    # (table, column, column definition)
+    ("reviews", "name", f"VARCHAR({NAME_MAX_CHARS}) NOT NULL DEFAULT 'Anonymous'"),
+]
+
+def upgrade_old_schema():
+    existing_tables = set(inspect(db.engine).get_table_names())
+    for table, column, definition in COLUMN_UPGRADES:
+        if table not in existing_tables:
+            continue   # create_all() has just built it with every column
+        have = {c["name"] for c in inspect(db.engine).get_columns(table)}
+        if column in have:
+            continue
+        try:
+            # table, column and definition are constants from the list above, never user input
+            db.session.execute(db.text(f"ALTER TABLE {table} ADD COLUMN {column} {definition}"))
+            db.session.commit()
+            app.logger.warning("Added missing column %s.%s to the database", table, column)
+        except Exception:
+            # another worker may have added it a moment ago; log it and carry on
+            db.session.rollback()
+            app.logger.exception("Could not add column %s.%s", table, column)
+
 with app.app_context():
     db.create_all()
+    upgrade_old_schema()
 
 # ---------------------------------------- REVIEW HTML HELPERS ----------------------------------------
 # only the tags the CKEditor toolbar in add.html can produce
@@ -458,3 +486,4 @@ def admin_logout():
 # ============================================================================================
 if __name__=="__main__":
     app.run()
+    
