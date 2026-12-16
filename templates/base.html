@@ -114,6 +114,18 @@
       position: sticky;
       top: 0;
       z-index: 50;
+      /* slides up out of view when the visitor scrolls down, back in when they scroll up (script at the bottom of this file) */
+      transition: transform 0.28s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+
+    .site-header.header-hidden {
+      transform: translateY(-100%);
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      .site-header {
+        transition: none;
+      }
     }
 
     .header-inner {
@@ -1374,6 +1386,48 @@
   <footer class="site-footer">
     &copy; 2026 BookBees. All rights reserved.
   </footer>
+
+  <!-- Header that hides while scrolling down and returns while scrolling up -->
+  <script>
+    (function () {
+      const header = document.querySelector(".site-header");
+      if (!header) return;
+
+      const STEP = 8;           // ignore scroll moves smaller than this many pixels (stops flickering)
+      let lastY = window.scrollY;
+      let waiting = false;      // true while a frame is already scheduled
+
+      function update() {
+        waiting = false;
+        const y = Math.max(window.scrollY, 0);   // iPhone "rubber band" scrolling can report negative numbers
+        const moved = y - lastY;
+
+        if (y <= header.offsetHeight) {
+          header.classList.remove("header-hidden");        // at the very top: always show it
+        } else if (moved > STEP) {
+          // scrolling down: hide, unless the header is being used with the keyboard
+          if (!header.contains(document.activeElement)) header.classList.add("header-hidden");
+        } else if (moved < -STEP) {
+          header.classList.remove("header-hidden");        // scrolling up: show
+        } else {
+          return;                                          // tiny move: keep waiting, lastY stays put
+        }
+        lastY = y;
+      }
+
+      window.addEventListener("scroll", function () {
+        if (!waiting) {
+          waiting = true;
+          requestAnimationFrame(update);                   // at most one check per screen frame
+        }
+      }, { passive: true });
+
+      // tabbing into a hidden header (keyboard users) brings it back
+      header.addEventListener("focusin", function () {
+        header.classList.remove("header-hidden");
+      });
+    })();
+  </script>
 
 </body>
 </html>
