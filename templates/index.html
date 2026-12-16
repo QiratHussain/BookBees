@@ -1,41 +1,31 @@
 {% extends "base.html" %}
-{% block title %} BookBees — Book worms are outdated, join the BookBees {% endblock %}
+{% block title %}BookBees — Book worms are outdated, join the BookBees{% endblock %}
+{% block meta_description %}Honest ratings and reviews of the books readers love. Search by title, author or genre.{% endblock %}
 {% block content %}
-<link rel="stylesheet" href="{{ url_for('static', filename='css/home-search.css') }}">
+<link rel="stylesheet" href="{{ url_for('static', filename='css/home-search.css', v=static_v) }}">
 
-  <!-- ========================================================================
-       MAIN BODY
-       ======================================================================== -->
-       <main class="container">
-
-        <!-- Horizontal Half Hero Banner -->
+        <!-- Hero: kept short so the books start close to the top of the page -->
         <section class="hero-banner" aria-labelledby="hero-heading">
           <div class="hero-content">
             <span class="hero-eyebrow">
               <svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
                 <path d="M12 2L14.8 8.5L22 9.3L16.5 14L18.2 21L12 17.3L5.8 21L7.5 14L2 9.3L9.2 8.5L12 2Z"/>
               </svg>
-              The Reader's Hive
+              Reader reviews
             </span>
             <h1 id="hero-heading" class="hero-title">
               Book worms are outdated, join the <em>BookBees</em>.
             </h1>
             <p class="hero-copy">
-              Buzz-worthy notes, sharp ratings, and honest reviews from readers who actually finish the books on their nightstand.
+              Honest ratings and reviews from readers who actually finish the books on their nightstand.
             </p>
+            <div class="hero-actions">
+              <a href="{{ url_for('add') }}" class="btn btn-primary">Write a review</a>
+            </div>
           </div>
 
           <div class="hero-media">
-            <img src="{{ url_for('static', filename='images/hero.jpg') }}" alt="Warm sunlit stack of hardcover books on a wooden table">
-            <div class="hero-bee-stamp" aria-hidden="true">
-              <svg width="16" height="16" viewBox="0 0 32 32" fill="none">
-                <ellipse cx="10.5" cy="11" rx="5.5" ry="3.5" transform="rotate(-28 10.5 11)" fill="#FFFDF7" stroke="#14120E" stroke-width="2.2"/>
-                <ellipse cx="21.5" cy="11" rx="5.5" ry="3.5" transform="rotate(28 21.5 11)" fill="#FFFDF7" stroke="#14120E" stroke-width="2.2"/>
-                <rect x="10.5" y="8" width="11" height="17" rx="5.5" fill="#F5B800" stroke="#14120E" stroke-width="2.2"/>
-                <path d="M11 13.5H21M11 18H21" stroke="#14120E" stroke-width="2.4"/>
-              </svg>
-              Fresh from the Hive
-            </div>
+            <img src="{{ url_for('static', filename='images/hero.jpg') }}" alt="Tall shelves packed with well-read books in a warmly lit library">
           </div>
         </section>
 
@@ -79,22 +69,28 @@
 {% if books %}
         <div class="books-grid">
 {% for book in books %}
-
-          <a href="{{url_for('review_page', book_id= book.id)}}" class="book-card">
-            <div class="book-cover-band cover-ochre">
-              <span class="cover-monogram" aria-hidden="true">{{ book.title[0]|upper }} </span>
+{% set cover = book.cover_image() %}
+{% set rating = '%.1f'|format(book.rating) %}
+          <a href="{{ url_for('review_page', book_id=book.id) }}" class="book-card">
+            <div class="book-cover">
+              <span class="cover-monogram" aria-hidden="true">{{ book.title[0]|upper }}</span>
+              {% if cover %}
+              <img src="{{ cover }}" alt="" loading="lazy" onerror="this.remove()">
+              {% endif %}
             </div>
             <div class="card-body">
-              <h3 class="book-title">{{book.title}} </h3>
+              <div class="card-text">
+                <h3 class="book-title">{{ book.title }}</h3>
+                <p class="book-author">by {{ book.author }}</p>
+              </div>
               <div class="card-meta">
-                <span class="genre-pill">{{book.genre}} </span>
-                <span class="rating-badge" aria-label="Rated {{book.rating}} out of 5">
-                  <span class="rating-star" aria-hidden="true">&#9733;</span> {{book.rating}}
+                <span class="genre-pill" title="{{ book.genre }}">{{ book.genre }}</span>
+                <span class="rating-badge" aria-label="Rated {{ rating }} out of 5">
+                  <span class="rating-star" aria-hidden="true">&#9733;</span> {{ rating }}
                 </span>
               </div>
             </div>
           </a>
-
 {% endfor %}
         </div>
 {% elif q %}
@@ -109,5 +105,4 @@
         </div>
 {% endif %}
     </section>
-  </main>
-  {% endblock %}
+{% endblock %}

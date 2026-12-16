@@ -18,7 +18,9 @@ import ssl
 import html
 import hmac
 import time
-from urllib.parse import urlsplit, urlunsplit
+from urllib.parse import urlsplit, urlunsplit, urlencode
+import json
+import urllib.request
 import bleach   # pip install bleach  (cleans the HTML that CKEditor sends)
 import cloudinary            # pip install cloudinary  (stores the uploaded videos)
 import cloudinary.uploader
@@ -37,6 +39,8 @@ VIDEO_MAX_MB = 100                           # Cloudinary's free plan stops at 1
 VIDEO_MAX_BYTES = VIDEO_MAX_MB * 1000 * 1000
 VIDEO_MAX_MINUTES = 5
 VIDEO_MAX_SECONDS = VIDEO_MAX_MINUTES * 60
+COVER_LOOKUP_TIMEOUT = 3                     # seconds to wait for Open Library before giving up on a cover
+COVER_FETCH_BATCH = 8                        # books the admin "find covers" button looks up per click
 
 # ---------------------------------------- CONFIG ----------------------------------------
 app= Flask(__name__)
@@ -50,6 +54,17 @@ CSRFProtect(app)
 
 ADMIN_PASSWORD = os.getenv("ADMIN_PASSWORD")
 
+def newest_static_change() -> int:
+    # time of the most recently changed file in static/. It is added to the CSS link as ?v=...
+    # so browsers download the new file after an update instead of showing an old cached copy
+    newest = 0
+    for folder, _, names in os.walk(app.static_folder):
+        for name in names:
+            newest = max(newest, int(os.path.getmtime(os.path.join(folder, name))))
+    return newest
+
+STATIC_VERSION = newest_static_change()
+
 # makes these numbers available inside every template, e.g. {{ max_words }}
 @app.context_processor
 def inject_limits():
@@ -61,6 +76,7 @@ def inject_limits():
         "video_max_bytes": VIDEO_MAX_BYTES,
         "video_max_minutes": VIDEO_MAX_MINUTES,
         "video_max_seconds": VIDEO_MAX_SECONDS,
+        "static_v": STATIC_VERSION,
     }
 
 # ---------------------------------------- DATABASE ----------------------------------------
@@ -89,8 +105,16 @@ class Book(db.Model):
     genre: Mapped[str] = mapped_column(String(500), nullable=False)
     author: Mapped[str] = mapped_column(String(500), nullable=False)
     rating: Mapped[float] = mapped_column(Float, nullable=False)
+    # Open Library's picture number for the cover. None = not looked up yet, 0 = looked up but there is no cover
+    cover_id: Mapped[Opt[int]] = mapped_column(Integer, nullable=True)
     reviews:Mapped[List["Review"]] = relationship(back_populates="book")
     videos:Mapped[List["Video"]] = relationship(back_populates="book")
+
+    def cover_image(self, size="M"):
+        # size: S, M or L. Returns None when the book has no cover, the pages then show a honey block with the first letter
+        if not self.cover_id:
+            return None
+        return f"https://covers.openlibrary.org/b/id/{int(self.cover_id)}-{size}.jpg"
 
 class Review(db.Model):
     __tablename__ = "reviews"
@@ -138,6 +162,7 @@ class Video(db.Model):
 COLUMN_UPGRADES = [
     # (table, column, column definition)
     ("reviews", "name", f"VARCHAR({NAME_MAX_CHARS}) NOT NULL DEFAULT 'Anonymous'"),
+    ("books", "cover_id", "INTEGER"),   # empty for old books until the admin clicks "Find covers"
 ]
 
 def upgrade_old_schema():
@@ -222,9 +247,30 @@ def get_or_create_book(form):
     if not author or not genre:
         return None
     # the rating given here is only the starting value, recalc_rating() keeps it correct afterwards
-    book = Book(title=title, author=author, genre=genre, rating=form.rating.data)
+    book = Book(title=title, author=author, genre=genre, rating=form.rating.data,
+                cover_id=find_cover_id(title, author))   # picture lookup happens once; a failure leaves None = retry later
     db.session.add(book)
     return book
+
+def find_cover_id(title: str, author: str):
+    # Asks Open Library (free, no key needed) for the picture number of this book's cover.
+    # Returns the number, 0 when Open Library has no cover for the book, or None when the lookup itself failed
+    # (no internet, timeout...). None means "try again later", so a hiccup never marks a book as cover-less.
+    try:
+        params = urlencode({"title": title, "author": author, "limit": 5, "fields": "cover_i"})
+        req = urllib.request.Request("https://openlibrary.org/search.json?" + params,
+                                     headers={"User-Agent": "BookBees/1.0 (book review site)"})
+        with urllib.request.urlopen(req, timeout=COVER_LOOKUP_TIMEOUT) as response:
+            data = json.loads(response.read(1_000_000))
+        for doc in data.get("docs", []):
+            cover = doc.get("cover_i")
+            # bool is a kind of int in Python, so JSON "true" must be refused explicitly
+            if isinstance(cover, int) and not isinstance(cover, bool) and cover > 0:
+                return cover
+        return 0
+    except Exception:
+        app.logger.warning("Open Library cover lookup failed for %r", title)
+        return None
 
 def video_uploads_enabled() -> bool:
     return bool(cloudinary.config().cloud_name and cloudinary.config().api_key and cloudinary.config().api_secret)
@@ -326,8 +372,14 @@ def home():
             Book.genre.icontains(word, autoescape=True),
         ))
 
+    # newest written review first. Each book is ranked by the id of its latest review, so a book that just
+    # got a review jumps to the top. Books that only have approved videos follow, newest book first.
+    latest_review = (db.select(db.func.max(Review.id))
+                     .where(Review.book_id == Book.id).correlate(Book).scalar_subquery())
+    query = query.order_by(db.func.coalesce(latest_review, 0).desc(), Book.id.desc())
+
     # .all() (not the lazy scalars() result) so the template can count the books with |length
-    all_books = db.session.execute(query.order_by(Book.id)).scalars().all()
+    all_books = db.session.execute(query).scalars().all()
     return render_template("index.html", books= all_books, q= typed)
 
 # gives the dropdown in add.html its suggestions, e.g. /search_books?q=dun
@@ -460,7 +512,8 @@ def admin_login():
 def admin():
     pending = db.session.execute(db.select(Video).where(Video.approved.is_(False)).order_by(Video.id)).scalars().all()
     approved = db.session.execute(db.select(Video).where(Video.approved.is_(True)).order_by(Video.id.desc())).scalars().all()
-    return render_template("admin.html", pending=pending, approved=approved)
+    covers_todo = db.session.scalar(db.select(db.func.count(Book.id)).where(Book.cover_id.is_(None)))
+    return render_template("admin.html", pending=pending, approved=approved, covers_todo=covers_todo)
 
 @app.post("/admin/videos/<int:video_id>/approve")
 @admin_required
@@ -492,6 +545,31 @@ def delete_video(video_id):
     db.session.commit()
     delete_cloudinary_video(public_id)
     flash("Video deleted.", "success")
+    return redirect(url_for("admin"))
+
+@app.post("/admin/covers/fetch")
+@admin_required
+def fetch_covers():
+    # looks up covers for books that were never checked (the ones added before covers existed).
+    # A few per click, because every lookup is a web request that can take a couple of seconds.
+    todo = db.session.execute(db.select(Book).where(Book.cover_id.is_(None)).order_by(Book.id).limit(COVER_FETCH_BATCH)).scalars().all()
+    answered = found = 0
+    for book in todo:
+        result = find_cover_id(book.title, book.author)
+        if result is None:
+            continue                      # Open Library did not answer, so this book stays "not looked up"
+        book.cover_id = result
+        answered += 1
+        found += 1 if result else 0
+    db.session.commit()
+    left = db.session.scalar(db.select(db.func.count(Book.id)).where(Book.cover_id.is_(None)))
+    if todo and not answered:
+        flash("Could not reach Open Library. Please try again in a moment.", "error")
+    else:
+        message = f"Checked {answered} book{'s' if answered != 1 else ''}, found {found} cover{'s' if found != 1 else ''}."
+        if left:
+            message += f" {left} still to check, click the button again."
+        flash(message, "success")
     return redirect(url_for("admin"))
 
 @app.post("/admin/logout")
