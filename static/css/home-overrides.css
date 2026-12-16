@@ -1,0 +1,85 @@
+/* ============================================================
+   BookBees home page overrides
+   Loaded AFTER base.html's styles, so these win.
+   1) shorter hero  2) book covers fill the card without stretching
+   ============================================================ */
+
+/* ---------- 1. Shorter hero ---------- */
+.hero-banner {
+    padding-top: 1.25rem !important;
+    padding-bottom: 1.25rem !important;
+    min-height: 0 !important;
+    height: auto !important;
+    gap: 1.25rem !important;
+    align-items: center !important;
+  }
+  .hero-banner .hero-content {
+    padding-top: 0 !important;
+    padding-bottom: 0 !important;
+  }
+  .hero-banner .hero-eyebrow { margin-bottom: 0.4rem !important; }
+  .hero-banner .hero-title   { margin: 0.3rem 0 0.5rem !important; }
+  .hero-banner .hero-copy    { margin: 0 0 0.8rem !important; }
+  .hero-banner .hero-actions { margin: 0 !important; }
+  
+  /* the image box gets a fixed, smaller height and the photo fills it (cropped, never stretched) */
+  .hero-banner .hero-media {
+    height: 200px !important;
+    min-height: 0 !important;
+    max-height: 200px !important;
+    aspect-ratio: auto !important;
+    overflow: hidden !important;
+    align-self: center !important;
+  }
+  .hero-banner .hero-media img {
+    display: block !important;
+    width: 100% !important;
+    height: 100% !important;
+    max-height: none !important;
+    object-fit: cover !important;
+    object-position: center !important;
+  }
+  
+  @media (max-width: 768px) {
+    .hero-banner { padding-top: 1rem !important; padding-bottom: 1rem !important; gap: 0.9rem !important; }
+    .hero-banner .hero-media { height: 150px !important; max-height: 150px !important; }
+  }
+  
+  /* ---------- 2. Book covers: fixed card shape, picture zoomed to fill ---------- */
+  .books-grid .book-card {
+    min-width: 0;            /* a wide image can never push the card wider */
+  }
+  
+  .books-grid .book-card .book-cover {
+    position: relative !important;
+    display: block !important;
+    width: 100% !important;
+    height: auto !important;
+    padding: 0 !important;
+    aspect-ratio: 2 / 3 !important;   /* the card's cover shape never changes */
+    overflow: hidden !important;      /* anything that doesn't fit is cropped */
+    flex: none !important;
+  }
+  
+  /* the picture sits on top of the monogram and fills the whole frame */
+  .books-grid .book-card .book-cover img {
+    position: absolute !important;
+    inset: 0 !important;
+    width: 100% !important;
+    height: 100% !important;
+    max-width: none !important;
+    max-height: none !important;
+    object-fit: cover !important;       /* zoom to fill: no side gaps, no stretching */
+    object-position: center top !important;
+    z-index: 1;
+  }
+  
+  /* the honey letter shows only when there is no picture (the img covers it otherwise) */
+  .books-grid .book-card .book-cover .cover-monogram {
+    position: absolute !important;
+    inset: 0 !important;
+    display: flex !important;
+    align-items: center !important;
+    justify-content: center !important;
+    z-index: 0;
+  }

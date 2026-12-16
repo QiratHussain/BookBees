@@ -3,6 +3,8 @@
 {% block meta_description %}Honest ratings and reviews of the books readers love. Search by title, author or genre.{% endblock %}
 {% block content %}
 <link rel="stylesheet" href="{{ url_for('static', filename='css/home-search.css', v=static_v) }}">
+<!-- loaded last on purpose: shorter hero + covers that fill the card -->
+<link rel="stylesheet" href="{{ url_for('static', filename='css/home-overrides.css', v=static_v) }}">
 
         <!-- Hero: kept short so the books start close to the top of the page -->
         <section class="hero-banner" aria-labelledby="hero-heading">
@@ -69,7 +71,8 @@
 {% if books %}
         <div class="books-grid">
 {% for book in books %}
-{% set cover = book.cover_image() %}
+{# "L" = the large Open Library cover, so it stays sharp when zoomed to fill the card #}
+{% set cover = book.cover_image('L') %}
 {% set rating = '%.1f'|format(book.rating) %}
           <a href="{{ url_for('review_page', book_id=book.id) }}" class="book-card">
             <div class="book-cover">
