@@ -1,33 +1,67 @@
-from flask import Flask, render_template, redirect, url_for, request, jsonify
+from flask import Flask, render_template, redirect, url_for, request, jsonify, flash, session
 from flask_bootstrap import Bootstrap5
-from flask_wtf import FlaskForm
+from flask_wtf import FlaskForm, CSRFProtect
+from flask_wtf.file import FileField, FileRequired, FileAllowed
 from wtforms import StringField, SubmitField, RadioField, EmailField, TextAreaField
 from wtforms.validators import DataRequired, Email, Optional, Length, ValidationError
 from dotenv import load_dotenv
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship
 from flask_sqlalchemy import SQLAlchemy
-from typing import List
-from sqlalchemy import Integer, String, Float, ForeignKey, Text
+from typing import List, Optional as Opt
+from datetime import datetime, timezone
+from functools import wraps
+from sqlalchemy import Integer, String, Float, ForeignKey, Text, Boolean, DateTime, or_
+from werkzeug.exceptions import RequestEntityTooLarge
 import os
 import re
 import ssl
 import html
+import hmac
+import time
 from urllib.parse import urlsplit, urlunsplit
 import bleach   # pip install bleach  (cleans the HTML that CKEditor sends)
+import cloudinary            # pip install cloudinary  (stores the uploaded videos)
+import cloudinary.uploader
 
 load_dotenv()
 
+# cloudinary reads CLOUDINARY_URL the moment it is imported, which is BEFORE load_dotenv() ran,
+# so we make it read the environment again now that the .env file is loaded
+cloudinary.reset_config()
+cloudinary.config(secure=True)
+
 REVIEW_MAX_WORDS = 2000
+NAME_MAX_CHARS = 50
+CAPTION_MAX_CHARS = 50
+VIDEO_MAX_MB = 100                           # Cloudinary's free plan stops at 100 MB per video
+VIDEO_MAX_BYTES = VIDEO_MAX_MB * 1000 * 1000
+VIDEO_MAX_MINUTES = 5
+VIDEO_MAX_SECONDS = VIDEO_MAX_MINUTES * 60
 
 # ---------------------------------------- CONFIG ----------------------------------------
 app= Flask(__name__)
 Bootstrap5(app)
 app.config["SECRET_KEY"] = os.getenv("CSRF_KEY")
+# Flask refuses any request bigger than this (the extra 1 MB is room for the other form fields)
+app.config["MAX_CONTENT_LENGTH"] = VIDEO_MAX_BYTES + 1_000_000
+app.config["SESSION_COOKIE_SAMESITE"] = "Lax"
+# the admin page and the plain POST buttons on it need CSRF tokens too
+CSRFProtect(app)
 
-# makes REVIEW_MAX_WORDS available inside every template as {{ max_words }}
+ADMIN_PASSWORD = os.getenv("ADMIN_PASSWORD")
+
+# makes these numbers available inside every template, e.g. {{ max_words }}
 @app.context_processor
 def inject_limits():
-    return {"max_words": REVIEW_MAX_WORDS}
+    return {
+        "max_words": REVIEW_MAX_WORDS,
+        "name_max": NAME_MAX_CHARS,
+        "caption_max": CAPTION_MAX_CHARS,
+        "video_max_mb": VIDEO_MAX_MB,
+        "video_max_bytes": VIDEO_MAX_BYTES,
+        "video_max_minutes": VIDEO_MAX_MINUTES,
+        "video_max_seconds": VIDEO_MAX_SECONDS,
+    }
 
 # ---------------------------------------- DATABASE ----------------------------------------
 def build_db_url(raw: str) -> str:
@@ -56,16 +90,45 @@ class Book(db.Model):
     author: Mapped[str] = mapped_column(String(500), nullable=False)
     rating: Mapped[float] = mapped_column(Float, nullable=False)
     reviews:Mapped[List["Review"]] = relationship(back_populates="book")
+    videos:Mapped[List["Video"]] = relationship(back_populates="book")
 
 class Review(db.Model):
     __tablename__ = "reviews"
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    # the name is what the site shows, the email is only stored (never displayed)
+    name: Mapped[str] = mapped_column(String(NAME_MAX_CHARS), nullable=False)
     email: Mapped[str] = mapped_column(String(250), nullable=False)
     rating: Mapped[float] = mapped_column(Float, nullable=False)
     # Text, not String(2000): 2000 words of HTML is far more than 2000 characters
     review_text: Mapped[str] = mapped_column(Text, nullable=False)
     book_id: Mapped[int] = mapped_column(ForeignKey("books.id"))
     book: Mapped["Book"] = relationship(back_populates="reviews")
+
+class Video(db.Model):
+    __tablename__ = "videos"
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    name: Mapped[str] = mapped_column(String(NAME_MAX_CHARS), nullable=False)
+    email: Mapped[str] = mapped_column(String(250), nullable=False)
+    rating: Mapped[float] = mapped_column(Float, nullable=False)
+    caption: Mapped[str] = mapped_column(String(CAPTION_MAX_CHARS), nullable=False, default="")
+    # the file itself lives on Cloudinary, the database only keeps where to find it
+    video_url: Mapped[str] = mapped_column(String(500), nullable=False)
+    public_id: Mapped[str] = mapped_column(String(250), nullable=False)   # Cloudinary's id, needed to delete the file
+    duration: Mapped[Opt[float]] = mapped_column(Float, nullable=True)    # seconds
+    # a new video stays hidden until the admin approves it
+    approved: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime, nullable=False, default=lambda: datetime.now(timezone.utc))
+    book_id: Mapped[int] = mapped_column(ForeignKey("books.id"))
+    book: Mapped["Book"] = relationship(back_populates="videos")
+
+    @property
+    def poster_url(self):
+        # Cloudinary makes a picture of the first frame when the file ending is changed to .jpg
+        return self.video_url.rpartition(".")[0] + ".jpg"
+
+    @property
+    def mime_type(self):
+        return "video/webm" if self.video_url.lower().endswith(".webm") else "video/mp4"
 
 
 with app.app_context():
@@ -94,7 +157,61 @@ def review_plain_text(raw_html: str) -> str:
 def count_words(raw_html: str) -> int:
     return len(review_plain_text(raw_html).split())
 
+# ---------------------------------------- BOOK HELPERS ----------------------------------------
+def strip_text(value):
+    # used as a WTForms filter so "  Sara  " is saved as "Sara"
+    return value.strip() if isinstance(value, str) else value
+
+def recalc_rating(book: Book):
+    # a book's rating is the average of ALL its written reviews and its APPROVED videos
+    review_sum, review_count = db.session.execute(
+        db.select(db.func.coalesce(db.func.sum(Review.rating), 0), db.func.count(Review.id))
+        .where(Review.book_id == book.id)
+    ).one()
+    video_sum, video_count = db.session.execute(
+        db.select(db.func.coalesce(db.func.sum(Video.rating), 0), db.func.count(Video.id))
+        .where(Video.book_id == book.id, Video.approved.is_(True))
+    ).one()
+    total = review_count + video_count
+    if total:
+        book.rating = (review_sum + video_sum) / total
+
+def get_or_create_book(form):
+    # shared by /add and /add_video. Returns the Book, or None when the form has to be shown again.
+    title = form.title.data.strip()
+    # lower() on both sides so "dune" and "Dune" are the same book
+    book = db.session.execute(db.select(Book).where(db.func.lower(Book.title) == title.lower())).scalar()
+    if book:
+        # old book: the author and genre sent by the form are ignored, the database ones stay
+        return book
+    # new book: now author and genre are a must
+    author = (form.author.data or "").strip()
+    genre = (form.genre.data or "").strip()
+    if not author:
+        form.author.errors.append("Author is required for a new book.")
+    if not genre:
+        form.genre.errors.append("Genre is required for a new book.")
+    if not author or not genre:
+        return None
+    # the rating given here is only the starting value, recalc_rating() keeps it correct afterwards
+    book = Book(title=title, author=author, genre=genre, rating=form.rating.data)
+    db.session.add(book)
+    return book
+
+def video_uploads_enabled() -> bool:
+    return bool(cloudinary.config().cloud_name and cloudinary.config().api_key and cloudinary.config().api_secret)
+
+def delete_cloudinary_video(public_id: str):
+    # best effort: if this fails the database is still right, only a stray file stays on Cloudinary
+    try:
+        cloudinary.uploader.destroy(public_id, resource_type="video", invalidate=True)
+    except Exception:
+        app.logger.exception("Could not delete %s from Cloudinary", public_id)
+
 # ---------------------------------------- FORMS ----------------------------------------
+# the title / author / genre / rating boxes are the same on the review form and the video form
+RATING_CHOICES = [(1,"1"),(2,"2"),(3,"3"),(4,"4"),(5,"5")]
+
 class AddForm(FlaskForm):
     # autocomplete off = hides the browser's own popup, add.html draws our own dropdown
     title= StringField("Title", validators= [DataRequired(), Length(max=50)], render_kw= {"autocomplete": "off"})
@@ -102,12 +219,15 @@ class AddForm(FlaskForm):
     # (the add route below makes them required only when the book is new)
     author= StringField("Author", validators= [Optional(), Length(max=500)])
     # (value, label) pairs, a plain [1,2,3,4,5] crashes on newer wtforms. coerce= int turns "4" into 4
-    rating= RadioField("Rating", validate_choice=True, choices= [(1,"1"),(2,"2"),(3,"3"),(4,"4"),(5,"5")], coerce= int)
+    rating= RadioField("Rating", validate_choice=True, choices= RATING_CHOICES, coerce= int)
     genre= StringField("Genre", validators= [Optional(), Length(max=500)])
     # required=False: CKEditor hides the real textarea, so the browser's own "required" check
     # would fail on a box nobody can see. The checks below run on the server instead.
     review_text= TextAreaField("Review", render_kw= {"required": False})
-    reviewer_email= EmailField("Email", validators=[DataRequired(), Email()])
+    reviewer_name= StringField("Name", validators=[DataRequired(), Length(max=NAME_MAX_CHARS)], filters=[strip_text],
+                               description="This is the name shown next to your review.")
+    reviewer_email= EmailField("Email", validators=[DataRequired(), Email()],
+                               description="Never shown on the site.")
     submit= SubmitField("Submit")
 
     # runs automatically for the review_text field (validate_<fieldname>)
@@ -118,10 +238,52 @@ class AddForm(FlaskForm):
         if count_words(cleaned) > REVIEW_MAX_WORDS:
             raise ValidationError(f"Review is too long. The limit is {REVIEW_MAX_WORDS} words.")
 
+class VideoForm(FlaskForm):
+    title= StringField("Title", validators= [DataRequired(), Length(max=50)],
+                       render_kw= {"autocomplete": "off",
+                                   "data-found-hint": "✓ This book is already on BookBees. Author and genre are filled in, just add your rating and video."})
+    author= StringField("Author", validators= [Optional(), Length(max=500)])
+    rating= RadioField("Rating", validate_choice=True, choices= RATING_CHOICES, coerce= int)
+    genre= StringField("Genre", validators= [Optional(), Length(max=500)])
+    caption= StringField("Caption (optional)", validators=[Optional(), Length(max=CAPTION_MAX_CHARS)], filters=[strip_text],
+                         render_kw={"maxlength": CAPTION_MAX_CHARS},
+                         description=f"A short line about your video, up to {CAPTION_MAX_CHARS} characters.")
+    video= FileField(f"Video (MP4 or WebM, up to {VIDEO_MAX_MB} MB and {VIDEO_MAX_MINUTES} minutes)",
+                     validators=[FileRequired("Please choose a video file."),
+                                 FileAllowed(["mp4", "webm"], "Only MP4 or WebM videos are allowed.")],
+                     render_kw={"accept": ".mp4,.webm,video/mp4,video/webm"})
+    reviewer_name= StringField("Name", validators=[DataRequired(), Length(max=NAME_MAX_CHARS)], filters=[strip_text],
+                               description="This is the name shown next to your video.")
+    reviewer_email= EmailField("Email", validators=[DataRequired(), Email()],
+                               description="Never shown on the site.")
+    submit= SubmitField("Upload video")
+
+    def validate_video(self, field):
+        stream = getattr(field.data, "stream", None)
+        if stream is None:
+            return
+        # 1) size: jump to the end of the file to see how big it is, then back to the start
+        stream.seek(0, os.SEEK_END)
+        size = stream.tell()
+        stream.seek(0)
+        if size > VIDEO_MAX_BYTES:
+            raise ValidationError(f"That file is too large. The limit is {VIDEO_MAX_MB} MB.")
+        if size == 0:
+            raise ValidationError("That file is empty.")
+        # 2) the file name can be faked, so also look at the first bytes of the file itself:
+        #    an MP4 has "ftyp" at byte 4, a WebM starts with the bytes 1A 45 DF A3
+        head = stream.read(12)
+        stream.seek(0)
+        if not (head[4:8] == b"ftyp" or head[:4] == b"\x1a\x45\xdf\xa3"):
+            raise ValidationError("That doesn't look like a real MP4 or WebM video.")
+
 # ---------------------------------------- ROUTES ----------------------------------------
 @app.route("/")
 def home():
-    result = db.session.execute(db.select(Book).order_by(Book.id))
+    # a book shows up once it has a written review or an approved video
+    # (a book that was created by a video which is still waiting for approval stays hidden)
+    visible = or_(Book.reviews.any(), Book.videos.any(Video.approved.is_(True)))
+    result = db.session.execute(db.select(Book).where(visible).order_by(Book.id))
     all_books = result.scalars()
     return render_template("index.html", books= all_books)
 
@@ -138,42 +300,161 @@ def search_books():
 def add():
     addform= AddForm()
     if addform.validate_on_submit():
-        title= addform.title.data.strip()
         # the cleaned HTML is what gets saved, never the raw text from the browser
         review_html= clean_review_html(addform.review_text.data)
-        # lower() on both sides so "dune" and "Dune" are the same book
-        review_book= db.session.execute(db.select(Book).where(db.func.lower(Book.title) == title.lower())).scalar()
-        if review_book:
-            # old book: the author and genre sent by the form are ignored, the database ones stay
-            new_review = Review(email=addform.reviewer_email.data,rating=addform.rating.data,review_text=review_html,book=review_book)
-            db.session.add(new_review)
-            db.session.flush()
-            review_book.rating = db.session.query(db.func.avg(Review.rating)).filter(Review.book_id == review_book.id).scalar()
-            db.session.commit()
-        else:
-            # new book: now author and genre are a must
-            author= (addform.author.data or "").strip()
-            genre= (addform.genre.data or "").strip()
-            if not author:
-                addform.author.errors.append("Author is required for a new book.")
-            if not genre:
-                addform.genre.errors.append("Genre is required for a new book.")
-            if not author or not genre:
-                return render_template("add.html", form= addform)
-            new_book = Book(title=title, author=author,genre=genre , rating=addform.rating.data)
-            new_review= Review(email= addform.reviewer_email.data,rating= addform.rating.data, review_text= review_html, book= new_book)
-            db.session.add(new_book)
-            db.session.add(new_review)
-            db.session.commit()
-
+        review_book= get_or_create_book(addform)
+        if review_book is None:
+            return render_template("add.html", form= addform)
+        new_review = Review(name=addform.reviewer_name.data, email=addform.reviewer_email.data, rating=addform.rating.data,
+                            review_text=review_html, book=review_book)
+        db.session.add(new_review)
+        db.session.flush()
+        recalc_rating(review_book)
+        db.session.commit()
+        flash("Thanks! Your review has been added.", "success")
         return redirect (url_for("home"))
     return render_template("add.html", form= addform)
+
+@app.route("/add_video", methods= ['POST','GET'])
+def add_video():
+    videoform= VideoForm()
+    if request.method == "GET" and request.args.get("title"):
+        # the "Add a video" button on a book page sends the title along so it is already filled in
+        videoform.title.data= request.args["title"][:50]
+
+    if videoform.validate_on_submit():
+        if not video_uploads_enabled():
+            videoform.video.errors.append("Video uploads are not set up on this site yet.")
+            return render_template("add_video.html", form= videoform)
+
+        # sort out the book BEFORE uploading, so a missing author or genre doesn't waste an upload
+        video_book= get_or_create_book(videoform)
+        if video_book is None:
+            return render_template("add_video.html", form= videoform)
+
+        # 1) send the file to Cloudinary (in chunks, it can be up to 100 MB)
+        try:
+            uploaded= cloudinary.uploader.upload_large(
+                videoform.video.data.stream,
+                resource_type="video",
+                folder="bookbees/videos",
+                chunk_size=6_000_000,
+            )
+        except Exception:
+            app.logger.exception("Cloudinary upload failed")
+            db.session.rollback()
+            videoform.video.errors.append("The upload failed. Please try again in a moment.")
+            return render_template("add_video.html", form= videoform)
+
+        # 2) Cloudinary tells us how long the video is, this is the real 5 minute check
+        length= uploaded.get("duration") or 0
+        if length > VIDEO_MAX_SECONDS + 1:
+            delete_cloudinary_video(uploaded["public_id"])
+            db.session.rollback()
+            videoform.video.errors.append(f"That video is too long. The limit is {VIDEO_MAX_MINUTES} minutes.")
+            return render_template("add_video.html", form= videoform)
+
+        # 3) save it in the database, hidden until the admin approves it
+        try:
+            new_video= Video(name=videoform.reviewer_name.data, email=videoform.reviewer_email.data,
+                             rating=videoform.rating.data, caption=videoform.caption.data or "",
+                             video_url=uploaded["secure_url"], public_id=uploaded["public_id"],
+                             duration=length or None, approved=False, book=video_book)
+            db.session.add(new_video)
+            db.session.commit()
+        except Exception:
+            app.logger.exception("Could not save the video")
+            db.session.rollback()
+            delete_cloudinary_video(uploaded["public_id"])   # don't leave a file nobody can see
+            videoform.video.errors.append("Something went wrong while saving. Please try again.")
+            return render_template("add_video.html", form= videoform)
+
+        flash("Thanks! Your video was uploaded and will appear on the book page once it has been approved.", "success")
+        return redirect(url_for("home"))
+    return render_template("add_video.html", form= videoform)
+
+# the browser sent more than MAX_CONTENT_LENGTH, show the video form again with a clear message
+@app.errorhandler(RequestEntityTooLarge)
+def file_too_big(error):
+    if request.endpoint != "add_video":
+        return "That request is too large.", 413
+    videoform= VideoForm(formdata=None)   # formdata=None: don't read the huge request again
+    videoform.video.errors= [f"That file is too large. The limit is {VIDEO_MAX_MB} MB."]
+    return render_template("add_video.html", form= videoform), 413
 
 @app.route("/review_page/<int:book_id>")
 def review_page(book_id):
     book_selected= db.session.execute(db.select(Book).where(Book.id ==book_id)).scalar()
     book_reviews=  db.session.execute(db.select(Review).where(Review.book_id ==book_id)).scalars().all()
-    return render_template("review.html", book= book_selected, reviews= book_reviews)
+    # visitors only ever see approved videos
+    book_videos= db.session.execute(db.select(Video).where(Video.book_id ==book_id, Video.approved.is_(True)).order_by(Video.id)).scalars().all()
+    return render_template("review.html", book= book_selected, reviews= book_reviews, videos= book_videos)
+
+# ---------------------------------------- ADMIN (approve / delete videos) ----------------------------------------
+def admin_required(view):
+    @wraps(view)
+    def wrapper(*args, **kwargs):
+        if not session.get("is_admin"):
+            return redirect(url_for("admin_login"))
+        return view(*args, **kwargs)
+    return wrapper
+
+@app.route("/admin/login", methods=["GET", "POST"])
+def admin_login():
+    error = None
+    if request.method == "POST":
+        typed = request.form.get("password", "")
+        # compare_digest compares in constant time; no ADMIN_PASSWORD in .env = nobody can log in
+        if ADMIN_PASSWORD and hmac.compare_digest(typed.encode(), ADMIN_PASSWORD.encode()):
+            session["is_admin"] = True
+            return redirect(url_for("admin"))
+        time.sleep(1)   # slows down anyone guessing passwords
+        error = "Wrong password."
+    return render_template("admin_login.html", error=error, configured=bool(ADMIN_PASSWORD))
+
+@app.route("/admin")
+@admin_required
+def admin():
+    pending = db.session.execute(db.select(Video).where(Video.approved.is_(False)).order_by(Video.id)).scalars().all()
+    approved = db.session.execute(db.select(Video).where(Video.approved.is_(True)).order_by(Video.id.desc())).scalars().all()
+    return render_template("admin.html", pending=pending, approved=approved)
+
+@app.post("/admin/videos/<int:video_id>/approve")
+@admin_required
+def approve_video(video_id):
+    video = db.get_or_404(Video, video_id)
+    video.approved = True
+    db.session.flush()
+    recalc_rating(video.book)   # now the video's rating counts towards the book's average
+    db.session.commit()
+    flash("Video approved. It is now visible on the book page.", "success")
+    return redirect(url_for("admin"))
+
+@app.post("/admin/videos/<int:video_id>/delete")
+@admin_required
+def delete_video(video_id):
+    video = db.get_or_404(Video, video_id)
+    book = video.book
+    public_id = video.public_id
+    was_approved = video.approved
+    db.session.delete(video)
+    db.session.flush()
+    if was_approved:
+        recalc_rating(book)
+    # a book that only existed because of this video would be an empty shell, so remove it as well
+    has_reviews = db.session.scalar(db.select(db.func.count(Review.id)).where(Review.book_id == book.id))
+    has_videos = db.session.scalar(db.select(db.func.count(Video.id)).where(Video.book_id == book.id))
+    if not has_reviews and not has_videos:
+        db.session.delete(book)
+    db.session.commit()
+    delete_cloudinary_video(public_id)
+    flash("Video deleted.", "success")
+    return redirect(url_for("admin"))
+
+@app.post("/admin/logout")
+def admin_logout():
+    session.pop("is_admin", None)
+    return redirect(url_for("home"))
 # ============================================================================================
 if __name__=="__main__":
     app.run()

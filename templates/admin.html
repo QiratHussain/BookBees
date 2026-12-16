@@ -1,0 +1,77 @@
+{% extends "base.html" %}
+
+{% block title %}BookBees — Approve Videos{% endblock %}
+
+{% block content %}
+
+<div class="admin-top">
+    <h1>Video approvals</h1>
+    <form method="POST" action="{{ url_for('admin_logout') }}">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <button type="submit" class="btn btn-outline">Log out</button>
+    </form>
+</div>
+
+{# one card per video; "waiting" decides which buttons it gets #}
+{% macro video_card(video, waiting) %}
+    <article class="video-card admin-card">
+        <div class="video-frame">
+            <video controls preload="none" playsinline poster="{{ video.poster_url }}">
+                <source src="{{ video.video_url }}" type="{{ video.mime_type }}">
+                Your browser can't play this video.
+            </video>
+        </div>
+        <div class="video-card-body">
+            <p class="admin-book">{{ video.book.title }} <span class="admin-by">by {{ video.book.author }}</span></p>
+            {% if video.caption %}<p class="video-caption">{{ video.caption }}</p>{% endif %}
+            <p class="admin-meta">
+                <strong>{{ video.name }}</strong> &middot; {{ video.email }}<br>
+                Rated {{ video.rating|int }}/5{% if video.duration %} &middot; {{ (video.duration // 60)|int }}:{{ '%02d'|format((video.duration % 60)|int) }}{% endif %}
+                &middot; {{ video.created_at.strftime('%d %b %Y, %H:%M') }} UTC
+            </p>
+            <div class="admin-actions">
+                {% if waiting %}
+                    <form method="POST" action="{{ url_for('approve_video', video_id=video.id) }}">
+                        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                        <button type="submit" class="btn btn-secondary">Approve</button>
+                    </form>
+                {% endif %}
+                <form method="POST" action="{{ url_for('delete_video', video_id=video.id) }}"
+                      onsubmit="return confirm('Delete this video for good? This also removes the file from Cloudinary.');">
+                    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                    <button type="submit" class="btn btn-danger">Delete</button>
+                </form>
+            </div>
+        </div>
+    </article>
+{% endmacro %}
+
+<section aria-labelledby="pending-heading">
+    <div class="shelf-header">
+        <h2 id="pending-heading" class="shelf-title">Waiting for approval</h2>
+        <span class="shelf-count">{{ pending|length }} video{{ 's' if pending|length != 1 else '' }}</span>
+    </div>
+    {% if pending %}
+        <div class="video-grid">
+            {% for video in pending %}{{ video_card(video, True) }}{% endfor %}
+        </div>
+    {% else %}
+        <div class="empty-reviews">Nothing waiting. New uploads will show up here.</div>
+    {% endif %}
+</section>
+
+<section aria-labelledby="approved-heading">
+    <div class="shelf-header">
+        <h2 id="approved-heading" class="shelf-title">Approved videos</h2>
+        <span class="shelf-count">{{ approved|length }} video{{ 's' if approved|length != 1 else '' }}</span>
+    </div>
+    {% if approved %}
+        <div class="video-grid">
+            {% for video in approved %}{{ video_card(video, False) }}{% endfor %}
+        </div>
+    {% else %}
+        <div class="empty-reviews">No approved videos yet.</div>
+    {% endif %}
+</section>
+
+{% endblock %}

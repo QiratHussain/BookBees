@@ -1,0 +1,67 @@
+/* ---------- dropdown under the Title box ---------- */
+.ac-wrap { position: relative; }
+
+.ac-list {
+    position: absolute;
+    left: 0;
+    right: 0;
+    top: calc(100% + 6px);
+    z-index: 40;
+    list-style: none;
+    margin: 0;
+    padding: 0.4rem;
+    max-height: 300px;
+    overflow-y: auto;
+    background: var(--bg-card);
+    border: 1.75px solid var(--border-ink);
+    border-radius: var(--radius-md);
+    box-shadow: var(--shadow-tactile);
+}
+.ac-list[hidden] { display: none; }
+
+.ac-item {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem;
+    padding: 0.6rem 0.75rem;
+    border-radius: 8px;
+    cursor: pointer;
+}
+.ac-item:hover, .ac-item.active { background: var(--accent-honey-soft); }
+
+.ac-text { display: flex; flex-direction: column; min-width: 0; }
+
+.ac-title {
+    font-family: var(--font-serif);
+    font-weight: 700;
+    font-size: 1.02rem;
+    line-height: 1.25;
+    color: var(--ink-primary);
+}
+.ac-title mark {
+    background: var(--accent-honey);
+    color: inherit;
+    border-radius: 3px;
+    padding: 0 0.1rem;
+}
+
+.ac-author { font-size: 0.82rem; color: var(--ink-muted); }
+
+.ac-genre {
+    flex-shrink: 0;
+    font-size: 0.72rem;
+    font-weight: 600;
+    padding: 0.18rem 0.6rem;
+    border-radius: var(--radius-pill);
+    background: var(--bg-warm-tint);
+    border: 1px solid var(--border-ink);
+    white-space: nowrap;
+}
+
+/* small message under the title box */
+.ac-hint { margin-top: 0.4rem; min-height: 1.2em; }
+.ac-hint.found { color: #285B30; font-weight: 600; }
+
+/* author and genre boxes while they are locked */
+.form-control[readonly] { background: var(--bg-warm-tint); cursor: not-allowed; }

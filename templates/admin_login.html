@@ -1,0 +1,30 @@
+{% extends "base.html" %}
+
+{% block title %}BookBees — Admin{% endblock %}
+
+{% block content %}
+
+<h1>Admin login</h1>
+
+{% if not configured %}
+    <div class="alert alert-warning">
+        No admin password is set. Add <code>ADMIN_PASSWORD</code> to your <code>.env</code> file and restart the app.
+    </div>
+{% else %}
+    {% if error %}
+        <div class="alert alert-error" role="alert">{{ error }}</div>
+    {% endif %}
+
+    <form method="POST" class="form-card" style="margin: 0;">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <div class="form-group">
+            <label for="password">Password</label>
+            <input type="password" id="password" name="password" class="form-control" autocomplete="current-password" required autofocus>
+        </div>
+        <div class="form-actions">
+            <button type="submit" class="btn btn-primary">Log in</button>
+        </div>
+    </form>
+{% endif %}
+
+{% endblock %}

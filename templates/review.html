@@ -37,9 +37,9 @@
           <div class="review-card-top">
             <div class="reviewer-identity">
               <span class="reviewer-avatar" aria-hidden="true">
-                {{ review.email[0] if review.email else 'B' }}
+                {{ review.name[0] if review.name else 'B' }}
               </span>
-              <span class="reviewer-email">{{ review.email }}</span>
+              <span class="reviewer-name">{{ review.name }}</span>
             </div>
 
             <div class="review-card-meta">
@@ -60,6 +60,53 @@
     <div class="empty-reviews">
       No buzz on this book yet. Click <strong>+ Add Review</strong> in the top right to leave the first note!
     </div>
+  {% endif %}
+</section>
+
+<!-- Approved Video Reviews -->
+<section class="reviews-section video-section" id="videos" aria-labelledby="videos-heading">
+  <div class="shelf-header">
+    <h2 id="videos-heading" class="shelf-title">Video Reviews</h2>
+    <span class="shelf-count">{{ videos|length }} Video{{ 's' if videos|length != 1 else '' }}</span>
+  </div>
+
+  {% if videos %}
+    <div class="video-grid">
+      {% for video in videos %}
+        <article class="video-card">
+          <div class="video-frame">
+            <video controls preload="none" playsinline poster="{{ video.poster_url }}">
+              <source src="{{ video.video_url }}" type="{{ video.mime_type }}">
+              Your browser can't play this video.
+            </video>
+          </div>
+          <div class="video-card-body">
+            {% if video.caption %}
+              <p class="video-caption">{{ video.caption }}</p>
+            {% endif %}
+            <div class="video-card-footer">
+              <div class="reviewer-identity">
+                <span class="reviewer-avatar" aria-hidden="true">{{ video.name[0] if video.name else 'B' }}</span>
+                <span class="reviewer-name">{{ video.name }}</span>
+              </div>
+              <span class="rating-badge" aria-label="Rated {{ video.rating|int }} out of 5">
+                <span class="rating-star" aria-hidden="true">&#9733;</span> {{ video.rating|int }}
+              </span>
+            </div>
+          </div>
+        </article>
+      {% endfor %}
+    </div>
+  {% else %}
+    <div class="empty-reviews">
+      No video reviews for this book yet. <a class="inline-link" href="{{ url_for('add_video', title=book.title) }}">Be the first to add one!</a>
+    </div>
+  {% endif %}
+
+  {% if videos %}
+    <p class="video-add-row">
+      <a class="btn btn-secondary" href="{{ url_for('add_video', title=book.title) }}"><span aria-hidden="true">+</span> Add a video review</a>
+    </p>
   {% endif %}
 </section>
 {% endblock %}

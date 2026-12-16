@@ -1,0 +1,135 @@
+{% extends "base.html" %}
+{% from "bootstrap5/form.html" import render_field %}
+
+{% block title %}BookBees — Add Video Review{% endblock %}
+
+{% block content %}
+
+<link rel="stylesheet" href="{{ url_for('static', filename='css/title-autocomplete.css') }}">
+
+<style>
+    .upload-note { margin-bottom: 1.5rem; }
+    .upload-note ul { margin: 0.5rem 0 0 1.25rem; font-size: 0.9rem; color: var(--ink-secondary); }
+    #video-problem { color: #B83B32; font-size: 0.85rem; font-weight: 600; margin-top: 0.35rem; }
+    #upload-status { display: none; margin-top: 1rem; }
+    #upload-status.show { display: block; }
+</style>
+
+<h1>Share a video review!</h1>
+
+<div class="info-panel upload-note">
+    <strong>Before you upload</strong>
+    <ul>
+        <li>MP4 or WebM files only, up to {{ video_max_mb }} MB and {{ video_max_minutes }} minutes.</li>
+        <li>Your video is checked by our team first, so it can take a little while to show up on the book page.</li>
+        <li>Only your name is shown, your email stays private.</li>
+    </ul>
+</div>
+
+<form method="POST" id="video-form" enctype="multipart/form-data" novalidate>
+    {{ form.hidden_tag() }}
+
+    {% for field in form %}
+        {% if field.name == 'rating' %}
+            <div class="form-group">
+                {{ field.label }}
+                <div class="radio-options">
+                    {% for subfield in field %}
+                        <label class="radio-option">
+                            {{ subfield() }}
+                            {{ subfield.label.text }}
+                        </label>
+                    {% endfor %}
+                </div>
+                {% for error in field.errors %}<div class="form-error">{{ error }}</div>{% endfor %}
+            </div>
+        {% elif field.name != 'csrf_token' %}
+            {{ render_field(field) }}
+            {% if field.name == 'video' %}
+                <div id="video-problem" role="alert"></div>
+            {% endif %}
+        {% endif %}
+    {% endfor %}
+
+    <div id="upload-status" class="alert alert-info" role="status">
+        Uploading your video. This can take a minute for big files, please keep this page open.
+    </div>
+</form>
+
+<script>
+// ============================================================================
+//  Checks the video in the browser BEFORE the upload starts, so nobody waits
+//  for a big file that the server would refuse anyway. The server checks again.
+// ============================================================================
+(function () {
+    const MAX_BYTES= {{ video_max_bytes }};
+    const MAX_SECONDS= {{ video_max_seconds }};
+    const MAX_MB= {{ video_max_mb }};
+    const MAX_MINUTES= {{ video_max_minutes }};
+
+    const form= document.getElementById("video-form");
+    const input= document.getElementById("video");
+    const problem= document.getElementById("video-problem");
+    const status= document.getElementById("upload-status");
+    const submitBtn= form.querySelector("[type=submit]");
+    let blocked= false;       // true while the chosen file is not allowed
+    let checking= false;      // true while the browser is still reading the video length
+
+    function setProblem(text) {
+        problem.textContent= text;
+        blocked= Boolean(text);
+        if (submitBtn) submitBtn.disabled= blocked;
+    }
+
+    input.addEventListener("change", () => {
+        setProblem("");
+        const file= input.files[0];
+        if (!file) return;
+
+        const name= file.name.toLowerCase();
+        if (!(name.endsWith(".mp4") || name.endsWith(".webm"))) {
+            setProblem("Please choose an MP4 or WebM video.");
+            return;
+        }
+        if (file.size > MAX_BYTES) {
+            setProblem("That file is too large. The limit is " + MAX_MB + " MB.");
+            return;
+        }
+
+        // ask the browser how long the video is (it only reads the start of the file)
+        checking= true;
+        const probe= document.createElement("video");
+        const url= URL.createObjectURL(file);
+        probe.preload= "metadata";
+        probe.onloadedmetadata= () => {
+            checking= false;
+            URL.revokeObjectURL(url);
+            if (probe.duration > MAX_SECONDS) {
+                setProblem("That video is too long. The limit is " + MAX_MINUTES + " minutes.");
+            }
+        };
+        // some browsers can't read the length of a valid file, the server still checks it
+        probe.onerror= () => { checking= false; URL.revokeObjectURL(url); };
+        probe.src= url;
+    });
+
+    form.addEventListener("submit", e => {
+        if (blocked || checking) {
+            e.preventDefault();
+            return;
+        }
+        // stop double clicks, and tell the person something is happening
+        if (input.files.length) {
+            status.classList.add("show");
+            if (submitBtn) {
+                submitBtn.disabled= true;
+                submitBtn.value= "Uploading...";
+            }
+        }
+    });
+})();
+</script>
+
+<script src="{{ url_for('static', filename='js/title-autocomplete.js') }}" defer></script>
+
+{% endblock %}

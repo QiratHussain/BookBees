@@ -8,3 +8,4 @@ SQLAlchemy>=2.0
 pg8000>=1.30
 python-dotenv>=1.0
 bleach>=6.0
+cloudinary>=1.40
