@@ -83,3 +83,23 @@
     justify-content: center !important;
     z-index: 0;
   }
+  
+  /* ============================================================
+     3. Scale everything down (interim fix, until base.html is reviewed)
+     Most sizes in a Bootstrap-based app are in rem, so lowering the root
+     font size shrinks text, buttons, cards and spacing together.
+     Browser default is 16px; 14px is about 12% smaller.
+     ============================================================ */
+  html { font-size: 14px !important; }
+  
+  /* cards keep a sensible width instead of stretching to fill a wide column,
+     so the 2:3 cover can't turn into a giant picture */
+  .books-grid {
+    display: grid !important;
+    grid-template-columns: repeat(auto-fill, minmax(150px, 180px)) !important;
+    gap: 1.1rem !important;
+    justify-content: center !important;
+  }
+  @media (max-width: 480px) {
+    .books-grid { grid-template-columns: repeat(2, minmax(0, 1fr)) !important; }
+  }
