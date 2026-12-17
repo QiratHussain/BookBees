@@ -21,6 +21,7 @@ import time
 from urllib.parse import urlsplit, urlunsplit, urlencode
 import json
 import urllib.request
+from markupsafe import Markup   # installed together with Flask
 import bleach   # pip install bleach  (cleans the HTML that CKEditor sends)
 import cloudinary            # pip install cloudinary  (stores the uploaded videos)
 import cloudinary.uploader
@@ -200,6 +201,12 @@ def clean_review_html(raw: str) -> str:
         protocols=["http", "https", "mailto"],
         strip=True,
     )
+
+@app.template_filter("review_html")
+def review_html_filter(raw: str):
+    # used in review.html. The HTML is cleaned again here (it was already cleaned when saved), so
+    # only the allowed tags ever reach the page, and Markup tells Jinja not to escape them
+    return Markup(clean_review_html(raw))
 
 def review_plain_text(raw_html: str) -> str:
     # closing block tags become spaces so words of two paragraphs don't glue together
@@ -484,6 +491,41 @@ def review_page(book_id):
     # visitors only ever see approved videos
     book_videos= db.session.execute(db.select(Video).where(Video.book_id ==book_id, Video.approved.is_(True)).order_by(Video.id)).scalars().all()
     return render_template("review.html", book= book_selected, reviews= book_reviews, videos= book_videos)
+
+# ---------------------------------------- SEO: robots.txt and sitemap.xml ----------------------------------------
+def site_base_url() -> str:
+    # set SITE_URL (e.g. https://bookbees.example.com) in the environment so the sitemap always uses your
+    # real address; without it the address the visitor used is taken
+    configured = (os.getenv("SITE_URL") or "").strip().rstrip("/")
+    return configured or request.url_root.rstrip("/")
+
+@app.route("/robots.txt")
+def robots_txt():
+    lines = [
+        "User-agent: *",
+        "Disallow: /admin",
+        "Disallow: /add",
+        "Disallow: /add_video",
+        "Disallow: /search_books",
+        "",
+        f"Sitemap: {site_base_url()}/sitemap.xml",
+        "",
+    ]
+    return app.response_class("\n".join(lines), mimetype="text/plain")
+
+@app.route("/sitemap.xml")
+def sitemap_xml():
+    base = site_base_url()
+    # same rule as the home page: a book is listed once it has a review or an approved video
+    visible = or_(Book.reviews.any(), Book.videos.any(Video.approved.is_(True)))
+    book_ids = db.session.execute(db.select(Book.id).where(visible).order_by(Book.id)).scalars().all()
+
+    paths = ["/"] + [f"/review_page/{book_id}" for book_id in book_ids]
+    entries = "".join(f"  <url><loc>{html.escape(base + path)}</loc></url>\n" for path in paths)
+    xml = ('<?xml version="1.0" encoding="UTF-8"?>\n'
+           '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n'
+           f"{entries}</urlset>\n")
+    return app.response_class(xml, mimetype="application/xml")
 
 # ---------------------------------------- ADMIN (approve / delete videos) ----------------------------------------
 def admin_required(view):

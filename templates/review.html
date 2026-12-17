@@ -52,7 +52,7 @@
             </div>
           </div>
 
-          <p class="review-text">{{ review.review_text }}</p>
+          <div class="review-text">{{ review.review_text|review_html }}</div>
         </article>
       {% endfor %}
     </div>

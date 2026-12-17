@@ -10,7 +10,11 @@
 <style>
 
     /* ---------- CKEditor in the review section ---------- */
-    .ck-editor__editable_inline { min-height: 220px; max-height: 480px; }
+    .ck.ck-editor__editable_inline { min-height: 220px; max-height: 480px; padding: 1rem 1.25rem; }
+    /* the global reset in base.html zeroes margins and padding, so restore them inside the editor */
+    .ck-content > * + * { margin-top: 0.85rem; }
+    .ck-content ul, .ck-content ol { padding-left: 1.5rem; }
+    .ck-content blockquote { border-left: 4px solid var(--accent-honey); padding-left: 1rem; font-style: italic; }
     .ck.ck-editor { margin-bottom: 0.25rem; }
     .ck.ck-editor__editable:not(.ck-editor__nested-editable).ck-focused { border-color: var(--border-ink); }
 
