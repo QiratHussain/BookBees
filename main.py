@@ -1,4 +1,4 @@
-from flask import Flask, render_template, redirect, url_for, request, jsonify, flash, session
+from flask import Flask, render_template, redirect, url_for, request, jsonify, flash, session, abort
 from flask_bootstrap import Bootstrap5
 from flask_wtf import FlaskForm, CSRFProtect
 from flask_wtf.file import FileField, FileRequired, FileAllowed
@@ -487,6 +487,8 @@ def file_too_big(error):
 @app.route("/review_page/<int:book_id>")
 def review_page(book_id):
     book_selected= db.session.execute(db.select(Book).where(Book.id ==book_id)).scalar()
+    if book_selected is None:
+        abort(404)   # an id that doesn't exist: a proper "not found" for visitors and search engines
     book_reviews=  db.session.execute(db.select(Review).where(Review.book_id ==book_id)).scalars().all()
     # visitors only ever see approved videos
     book_videos= db.session.execute(db.select(Video).where(Video.book_id ==book_id, Video.approved.is_(True)).order_by(Video.id)).scalars().all()
