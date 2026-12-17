@@ -1,11 +1,11 @@
 {% extends "base.html" %}
 
-{% block title %}BookBees — Approve Videos{% endblock %}
+{% block title %}BookBees — Admin{% endblock %}
 
 {% block content %}
 
 <div class="admin-top">
-    <h1>Video approvals</h1>
+    <h1>Admin</h1>
     <form method="POST" action="{{ url_for('admin_logout') }}">
         <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
         <button type="submit" class="btn btn-outline">Log out</button>
@@ -71,6 +71,41 @@
         </div>
     {% else %}
         <div class="empty-reviews">No approved videos yet.</div>
+    {% endif %}
+</section>
+
+<section aria-labelledby="reviews-heading">
+    <div class="shelf-header">
+        <h2 id="reviews-heading" class="shelf-title">Written reviews</h2>
+        <span class="shelf-count">{{ reviews|length }} review{{ 's' if reviews|length != 1 else '' }}</span>
+    </div>
+    {% if reviews %}
+        <div class="video-grid">
+            {% for review in reviews %}
+                <article class="video-card admin-card">
+                    <div class="video-card-body">
+                        <p class="admin-book">
+                            <a href="{{ url_for('review_page', book_id=review.book.id) }}">{{ review.book.title }}</a>
+                            <span class="admin-by">by {{ review.book.author }}</span>
+                        </p>
+                        <p class="video-caption">{{ review.review_text|plain_review|truncate(280) }}</p>
+                        <p class="admin-meta">
+                            <strong>{{ review.name }}</strong> &middot; {{ review.email }}<br>
+                            Rated {{ review.rating|int }}/5
+                        </p>
+                        <div class="admin-actions">
+                            <form method="POST" action="{{ url_for('delete_review', review_id=review.id) }}"
+                                  onsubmit="return confirm('Delete this review for good? It is removed from the book page and the book\'s rating is recalculated.');">
+                                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                                <button type="submit" class="btn btn-danger">Delete review</button>
+                            </form>
+                        </div>
+                    </div>
+                </article>
+            {% endfor %}
+        </div>
+    {% else %}
+        <div class="empty-reviews">No written reviews yet.</div>
     {% endif %}
 </section>
 

@@ -5,7 +5,7 @@ from flask_wtf.file import FileField, FileRequired, FileAllowed
 from wtforms import StringField, SubmitField, RadioField, EmailField, TextAreaField
 from wtforms.validators import DataRequired, Email, Optional, Length, ValidationError
 from dotenv import load_dotenv
-from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship
+from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship, joinedload
 from flask_sqlalchemy import SQLAlchemy
 from typing import List, Optional as Opt
 from datetime import datetime, timezone
@@ -214,6 +214,11 @@ def review_plain_text(raw_html: str) -> str:
     no_tags = re.sub(r"<[^>]+>", "", spaced)
     return html.unescape(no_tags).replace("\xa0", " ").strip()
 
+@app.template_filter("plain_review")
+def plain_review_filter(raw: str) -> str:
+    # used on the admin page: the review without any HTML, so a short preview can be shown
+    return review_plain_text(raw or "")
+
 def count_words(raw_html: str) -> int:
     return len(review_plain_text(raw_html).split())
 
@@ -235,6 +240,8 @@ def recalc_rating(book: Book):
     total = review_count + video_count
     if total:
         book.rating = (review_sum + video_sum) / total
+    else:
+        book.rating = 0   # nothing counts any more (e.g. the last review was deleted and a video still waits for approval)
 
 def get_or_create_book(form):
     # shared by /add and /add_video. Returns the Book, or None when the form has to be shown again.
@@ -529,7 +536,7 @@ def sitemap_xml():
            f"{entries}</urlset>\n")
     return app.response_class(xml, mimetype="application/xml")
 
-# ---------------------------------------- ADMIN (approve / delete videos) ----------------------------------------
+# ---------------------------------------- ADMIN (approve / delete videos, delete reviews) ----------------------------------------
 def admin_required(view):
     @wraps(view)
     def wrapper(*args, **kwargs):
@@ -556,8 +563,19 @@ def admin_login():
 def admin():
     pending = db.session.execute(db.select(Video).where(Video.approved.is_(False)).order_by(Video.id)).scalars().all()
     approved = db.session.execute(db.select(Video).where(Video.approved.is_(True)).order_by(Video.id.desc())).scalars().all()
+    # newest first; joinedload fetches each review's book in the same query instead of one query per review
+    reviews = db.session.execute(
+        db.select(Review).options(joinedload(Review.book)).order_by(Review.id.desc())
+    ).scalars().all()
     covers_todo = db.session.scalar(db.select(db.func.count(Book.id)).where(Book.cover_id.is_(None)))
-    return render_template("admin.html", pending=pending, approved=approved, covers_todo=covers_todo)
+    return render_template("admin.html", pending=pending, approved=approved, reviews=reviews, covers_todo=covers_todo)
+
+def remove_book_if_empty(book: Book):
+    # a book that only existed because of the review or video that was just deleted would be an empty shell
+    has_reviews = db.session.scalar(db.select(db.func.count(Review.id)).where(Review.book_id == book.id))
+    has_videos = db.session.scalar(db.select(db.func.count(Video.id)).where(Video.book_id == book.id))
+    if not has_reviews and not has_videos:
+        db.session.delete(book)
 
 @app.post("/admin/videos/<int:video_id>/approve")
 @admin_required
@@ -581,14 +599,23 @@ def delete_video(video_id):
     db.session.flush()
     if was_approved:
         recalc_rating(book)
-    # a book that only existed because of this video would be an empty shell, so remove it as well
-    has_reviews = db.session.scalar(db.select(db.func.count(Review.id)).where(Review.book_id == book.id))
-    has_videos = db.session.scalar(db.select(db.func.count(Video.id)).where(Video.book_id == book.id))
-    if not has_reviews and not has_videos:
-        db.session.delete(book)
+    remove_book_if_empty(book)
     db.session.commit()
     delete_cloudinary_video(public_id)
     flash("Video deleted.", "success")
+    return redirect(url_for("admin"))
+
+@app.post("/admin/reviews/<int:review_id>/delete")
+@admin_required
+def delete_review(review_id):
+    review = db.get_or_404(Review, review_id)
+    book = review.book
+    db.session.delete(review)
+    db.session.flush()
+    recalc_rating(book)          # the book's average no longer includes this review
+    remove_book_if_empty(book)
+    db.session.commit()
+    flash("Review deleted.", "success")
     return redirect(url_for("admin"))
 
 @app.post("/admin/covers/fetch")
