@@ -5,101 +5,152 @@
    ============================================================ */
 
 /* ---------- 1. Shorter hero ---------- */
-.hero-banner {
-    padding-top: 1.25rem !important;
-    padding-bottom: 1.25rem !important;
-    min-height: 0 !important;
-    height: auto !important;
-    gap: 1.25rem !important;
-    align-items: center !important;
-  }
-  .hero-banner .hero-content {
-    padding-top: 0 !important;
-    padding-bottom: 0 !important;
-  }
-  .hero-banner .hero-eyebrow { margin-bottom: 0.4rem !important; }
-  .hero-banner .hero-title   { margin: 0.3rem 0 0.5rem !important; }
-  .hero-banner .hero-copy    { margin: 0 0 0.8rem !important; }
-  .hero-banner .hero-actions { margin: 0 !important; }
+/* The banner itself has no padding and no gap, and its two columns stretch to the same height.
+     The text column carries its own padding, so the photo column touches the top, bottom and right
+     edges of the rectangle. */
+     .hero-banner {
+      padding: 0 !important;
+      min-height: 0 !important;
+      height: auto !important;
+      gap: 0 !important;
+      align-items: stretch !important;
+    }
+    .hero-banner .hero-content {
+      padding: 1.5rem 2rem !important;
+    }
+    .hero-banner .hero-eyebrow { margin-bottom: 0.4rem !important; }
+    .hero-banner .hero-title   { margin: 0.3rem 0 0.5rem !important; }
+    .hero-banner .hero-copy    { margin: 0 0 0.8rem !important; }
+    .hero-banner .hero-actions { margin: 0 !important; }
   
-  /* the image box gets a fixed, smaller height and the photo fills it (cropped, never stretched) */
-  .hero-banner .hero-media {
-    height: 200px !important;
-    min-height: 0 !important;
-    max-height: 200px !important;
-    aspect-ratio: auto !important;
-    overflow: hidden !important;
-    align-self: center !important;
-  }
-  .hero-banner .hero-media img {
-    display: block !important;
-    width: 100% !important;
-    height: 100% !important;
-    max-height: none !important;
-    object-fit: cover !important;
-    object-position: center !important;
-  }
+    /* the image box is as tall as the text column (at least 200px) and the photo is laid over the
+       whole box, cropped to fit, never stretched */
+    .hero-banner .hero-media {
+      position: relative !important;
+      height: auto !important;
+      min-height: 200px !important;
+      max-height: none !important;
+      aspect-ratio: auto !important;
+      overflow: hidden !important;
+      align-self: stretch !important;
+    }
+    .hero-banner .hero-media img {
+      position: absolute !important;
+      inset: 0 !important;
+      display: block !important;
+      width: 100% !important;
+      height: 100% !important;
+      max-width: none !important;
+      max-height: none !important;
+      object-fit: cover !important;
+      object-position: center !important;
+    }
   
-  @media (max-width: 768px) {
-    .hero-banner { padding-top: 1rem !important; padding-bottom: 1rem !important; gap: 0.9rem !important; }
-    .hero-banner .hero-media { height: 150px !important; max-height: 150px !important; }
-  }
+    @media (max-width: 768px) {
+      /* one column: text on top, photo underneath, still edge to edge */
+      .hero-banner .hero-content { padding: 1.25rem 1.25rem !important; }
+      .hero-banner .hero-media {
+        height: 170px !important;
+        min-height: 0 !important;
+        border-left: 0 !important;
+        border-top: 2px solid var(--border-ink) !important;
+      }
+    }
+    
+    /* ---------- 2. Square book cards: the picture zooms and crops to fill what the text leaves ---------- */
+    .books-grid .book-card {
+      min-width: 0;                     /* a wide image can never push the card wider */
+      min-height: 0 !important;         /* base.html's min-height would break the square */
+      aspect-ratio: 1 / 1 !important;   /* every card is a square */
+    }
   
-  /* ---------- 2. Book covers: fixed card shape, picture zoomed to fill ---------- */
-  .books-grid .book-card {
-    min-width: 0;            /* a wide image can never push the card wider */
-  }
+    /* the cover takes whatever height is left above the text and crops the picture to fit it */
+    .books-grid .book-card .book-cover {
+      position: relative !important;
+      display: block !important;
+      width: 100% !important;
+      height: auto !important;
+      padding: 0 !important;
+      aspect-ratio: auto !important;
+      overflow: hidden !important;      /* anything that doesn't fit is cropped */
+      flex: 1 1 0 !important;
+      min-height: 0 !important;
+    }
   
-  .books-grid .book-card .book-cover {
-    position: relative !important;
-    display: block !important;
-    width: 100% !important;
-    height: auto !important;
-    padding: 0 !important;
-    aspect-ratio: 2 / 3 !important;   /* the card's cover shape never changes */
-    overflow: hidden !important;      /* anything that doesn't fit is cropped */
-    flex: none !important;
-  }
-  
-  /* the picture sits on top of the monogram and fills the whole frame */
-  .books-grid .book-card .book-cover img {
-    position: absolute !important;
-    inset: 0 !important;
-    width: 100% !important;
-    height: 100% !important;
-    max-width: none !important;
-    max-height: none !important;
-    object-fit: cover !important;       /* zoom to fill: no side gaps, no stretching */
-    object-position: center top !important;
-    z-index: 1;
-  }
-  
-  /* the honey letter shows only when there is no picture (the img covers it otherwise) */
-  .books-grid .book-card .book-cover .cover-monogram {
-    position: absolute !important;
-    inset: 0 !important;
-    display: flex !important;
-    align-items: center !important;
-    justify-content: center !important;
-    z-index: 0;
-  }
-  
-  /* ============================================================
-     3. Scale everything down (interim fix, until base.html is reviewed)
-     Most sizes in a Bootstrap-based app are in rem, so lowering the root
-     font size shrinks text, buttons, cards and spacing together.
-     Browser default is 16px; 14px is about 12% smaller.
-     ============================================================ */
-  html { font-size: 14px !important; }
-  
-  /* cards keep a sensible width instead of stretching to fill a wide column,
-     so the 2:3 cover can't turn into a giant picture */
-  .books-grid {
-    display: grid !important;
-    grid-template-columns: repeat(auto-fill, minmax(150px, 180px)) !important;
-    gap: 1.1rem !important;
-    justify-content: center !important;
-  }
-  @media (max-width: 480px) {
-    .books-grid { grid-template-columns: repeat(2, minmax(0, 1fr)) !important; }
-  }
+    /* compact text area so the picture keeps a good share of the square */
+    .books-grid .book-card .card-body {
+      flex: none !important;
+      padding: 0.7rem 0.85rem 0.8rem !important;
+      gap: 0.45rem !important;
+    }
+    .books-grid .book-card .book-title {
+      font-size: 1.05rem !important;
+      line-height: 1.22 !important;
+      display: -webkit-box;
+      -webkit-line-clamp: 2;
+      -webkit-box-orient: vertical;
+      overflow: hidden;
+    }
+    .books-grid .book-card .book-author {
+      font-size: 0.82rem !important;
+      margin: 0.1rem 0 0 !important;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .books-grid .book-card .card-text { min-width: 0; }
+    .books-grid .book-card .card-meta {
+      padding-top: 0.5rem !important;
+      gap: 0.5rem !important;
+    }
+    .books-grid .book-card .genre-pill {
+      min-width: 0;
+      max-width: 65%;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    
+    /* the picture sits on top of the monogram and fills the whole frame */
+    .books-grid .book-card .book-cover img {
+      position: absolute !important;
+      inset: 0 !important;
+      width: 100% !important;
+      height: 100% !important;
+      max-width: none !important;
+      max-height: none !important;
+      object-fit: cover !important;       /* zoom to fill: no side gaps, no stretching */
+      object-position: center top !important;
+      z-index: 1;
+    }
+    
+    /* the honey letter shows only when there is no picture (the img covers it otherwise) */
+    .books-grid .book-card .book-cover .cover-monogram {
+      position: absolute !important;
+      inset: 0 !important;
+      display: flex !important;
+      align-items: center !important;
+      justify-content: center !important;
+      z-index: 0;
+    }
+    
+    /* ============================================================
+       3. Scale everything down (interim fix, until base.html is reviewed)
+       Most sizes in a Bootstrap-based app are in rem, so lowering the root
+       font size shrinks text, buttons, cards and spacing together.
+       Browser default is 16px; 14px is about 12% smaller.
+       ============================================================ */
+    html { font-size: 14px !important; }
+    
+    /* cards keep a sensible width instead of stretching to fill a wide column.
+       Wide enough that a square card has room for the text and still a decent picture. */
+    .books-grid {
+      display: grid !important;
+      grid-template-columns: repeat(auto-fill, minmax(220px, 250px)) !important;
+      gap: 1.25rem !important;
+      justify-content: center !important;
+    }
+    @media (max-width: 480px) {
+      /* one square card per row on phones, so the text still fits */
+      .books-grid { grid-template-columns: minmax(0, 290px) !important; }
+    }
