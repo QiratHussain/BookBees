@@ -876,6 +876,31 @@
       box-shadow: 2px 2px 0 var(--border-ink);
     }
 
+    /* flash messages fade away on their own (see the script at the bottom of this file) */
+    .alert[data-flash] {
+      cursor: pointer;
+      overflow: hidden;
+      transition: opacity 0.45s ease, max-height 0.45s ease, margin 0.45s ease,
+                  padding 0.45s ease, border-width 0.45s ease, box-shadow 0.45s ease;
+    }
+
+    .alert[data-flash].flash-leaving {
+      opacity: 0;
+      max-height: 0 !important;
+      margin-top: 0;
+      margin-bottom: 0;
+      padding-top: 0;
+      padding-bottom: 0;
+      border-width: 0;
+      box-shadow: none;
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      .alert[data-flash] {
+        transition: none;
+      }
+    }
+
     .alert-success {
       color: #285B30;
       background: #E6F3DF;
@@ -1589,9 +1614,14 @@
         <div class="page-container">
             <div class="page-content">
                 {% with messages = get_flashed_messages(with_categories=true) %}
-                    {% for category, message in messages %}
-                        <div class="alert alert-{{ category }}" role="status">{{ message }}</div>
-                    {% endfor %}
+                    {% if messages %}
+                        {# data-flash: the script at the bottom fades these out after a few seconds #}
+                        <div class="flash-stack">
+                            {% for category, message in messages %}
+                                <div class="alert alert-{{ category }}" role="status" data-flash title="Click to dismiss">{{ message }}</div>
+                            {% endfor %}
+                        </div>
+                    {% endif %}
                 {% endwith %}
                 {% block content %}
                 {% endblock %}
@@ -1604,6 +1634,41 @@
   <footer class="site-footer">
     &copy; 2026 BookBees. All rights reserved.
   </footer>
+
+  <!-- Flash messages ("You have been logged out." etc.) disappear after a few seconds, or when clicked -->
+  <script>
+    (function () {
+      const SHOW_MS = 4000;          // how long a normal message stays
+      const SHOW_ERROR_MS = 8000;    // errors and warnings stay a bit longer so they can be read
+
+      document.querySelectorAll(".alert[data-flash]").forEach(function (box) {
+        let timer = null;
+        let gone = false;
+
+        function dismiss() {
+          if (gone) return;
+          gone = true;
+          clearTimeout(timer);
+          // a CSS transition can't animate from "auto", so give the box its current height first
+          box.style.maxHeight = box.offsetHeight + "px";
+          void box.offsetHeight;                       // force the browser to apply it
+          box.classList.add("flash-leaving");
+          setTimeout(function () { box.remove(); }, 600);
+        }
+
+        function start() {
+          clearTimeout(timer);
+          const slow = box.classList.contains("alert-error") || box.classList.contains("alert-warning");
+          timer = setTimeout(dismiss, slow ? SHOW_ERROR_MS : SHOW_MS);
+        }
+
+        box.addEventListener("click", dismiss);
+        box.addEventListener("mouseenter", function () { clearTimeout(timer); });   // reading it: don't hide
+        box.addEventListener("mouseleave", start);
+        start();
+      });
+    })();
+  </script>
 
   <!-- Header that hides while scrolling down and returns while scrolling up -->
   <script>
