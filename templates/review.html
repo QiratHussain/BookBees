@@ -3,6 +3,17 @@
 
 {% block content %}
 
+{# who wrote it: a link to their profile for account posts, plain text for old guest posts #}
+{% macro author(item) %}
+  <div class="reviewer-identity">
+    <span class="reviewer-avatar" aria-hidden="true">{{ (item.author_name or 'B')[0] }}</span>
+    {% if item.user %}
+      <a class="reviewer-name reviewer-link" href="{{ url_for('profile', username=item.user.username) }}">{{ item.user.username }}</a>
+    {% else %}
+      <span class="reviewer-name">{{ item.name }}</span>
+    {% endif %}
+  </div>
+{% endmacro %}
 
 <a href="/" class="back-link">
   <span aria-hidden="true">&larr;</span> Back to All Books
@@ -35,12 +46,7 @@
       {% for review in reviews %}
         <article class="review-card">
           <div class="review-card-top">
-            <div class="reviewer-identity">
-              <span class="reviewer-avatar" aria-hidden="true">
-                {{ review.name[0] if review.name else 'B' }}
-              </span>
-              <span class="reviewer-name">{{ review.name }}</span>
-            </div>
+            {{ author(review) }}
 
             <div class="review-card-meta">
               <span class="review-index">#{{ "%02d"|format(loop.index) }}</span>
@@ -85,10 +91,7 @@
               <p class="video-caption">{{ video.caption }}</p>
             {% endif %}
             <div class="video-card-footer">
-              <div class="reviewer-identity">
-                <span class="reviewer-avatar" aria-hidden="true">{{ video.name[0] if video.name else 'B' }}</span>
-                <span class="reviewer-name">{{ video.name }}</span>
-              </div>
+              {{ author(video) }}
               <span class="rating-badge" aria-label="Rated {{ video.rating|int }} out of 5">
                 <span class="rating-star" aria-hidden="true">&#9733;</span> {{ video.rating|int }}
               </span>

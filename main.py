@@ -2,8 +2,10 @@ from flask import Flask, render_template, redirect, url_for, request, jsonify, f
 from flask_bootstrap import Bootstrap5
 from flask_wtf import FlaskForm, CSRFProtect
 from flask_wtf.file import FileField, FileRequired, FileAllowed
-from wtforms import StringField, SubmitField, RadioField, EmailField, TextAreaField
-from wtforms.validators import DataRequired, Email, Optional, Length, ValidationError
+from wtforms import StringField, SubmitField, RadioField, EmailField, TextAreaField, PasswordField, BooleanField
+from wtforms.validators import DataRequired, Email, Optional, Length, ValidationError, EqualTo, Regexp
+from flask_login import LoginManager, UserMixin, login_user, logout_user, login_required, current_user
+from werkzeug.security import generate_password_hash, check_password_hash
 from dotenv import load_dotenv
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship, joinedload
 from flask_sqlalchemy import SQLAlchemy
@@ -11,6 +13,7 @@ from typing import List, Optional as Opt
 from datetime import datetime, timezone
 from functools import wraps
 from sqlalchemy import Integer, String, Float, ForeignKey, Text, Boolean, DateTime, or_, inspect
+from sqlalchemy.exc import IntegrityError
 from werkzeug.exceptions import RequestEntityTooLarge
 import os
 import re
@@ -42,6 +45,12 @@ VIDEO_MAX_MINUTES = 5
 VIDEO_MAX_SECONDS = VIDEO_MAX_MINUTES * 60
 COVER_LOOKUP_TIMEOUT = 3                     # seconds to wait for Open Library before giving up on a cover
 COVER_FETCH_BATCH = 8                        # books the admin "find covers" button looks up per click
+USERNAME_MIN_CHARS = 3
+USERNAME_MAX_CHARS = 30                      # must stay <= NAME_MAX_CHARS, the username is copied into reviews.name / videos.name
+PASSWORD_MIN_CHARS = 8
+PASSWORD_MAX_CHARS = 128                     # an upper limit so nobody can make the server hash a gigantic "password"
+# usernames nobody may register, so no one can pretend to be the site
+RESERVED_USERNAMES = {"admin", "administrator", "anonymous", "guest", "bookbees", "moderator", "support", "root", "system"}
 
 # ---------------------------------------- CONFIG ----------------------------------------
 app= Flask(__name__)
@@ -50,8 +59,15 @@ app.config["SECRET_KEY"] = os.getenv("CSRF_KEY")
 # Flask refuses any request bigger than this (the extra 1 MB is room for the other form fields)
 app.config["MAX_CONTENT_LENGTH"] = VIDEO_MAX_BYTES + 1_000_000
 app.config["SESSION_COOKIE_SAMESITE"] = "Lax"
-# the admin page and the plain POST buttons on it need CSRF tokens too
+app.config["REMEMBER_COOKIE_SAMESITE"] = "Lax"
+# the admin page, the login / logout buttons and the other plain POST forms need CSRF tokens too
 CSRFProtect(app)
+
+# Flask-Login keeps track of who is logged in (it stores the user's id in the session cookie)
+login_manager = LoginManager(app)
+login_manager.login_view = "login"                       # where @login_required sends visitors who are not logged in
+login_manager.login_message = "Please log in to continue."
+login_manager.login_message_category = "warning"         # base.html already styles alert-warning
 
 ADMIN_PASSWORD = os.getenv("ADMIN_PASSWORD")
 
@@ -99,6 +115,25 @@ app.config["SQLALCHEMY_ENGINE_OPTIONS"] = {
 db = SQLAlchemy(model_class=Base)
 db.init_app(app)
 
+class User(UserMixin, db.Model):
+    __tablename__ = "users"
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    username: Mapped[str] = mapped_column(String(USERNAME_MAX_CHARS), nullable=False)        # as typed, e.g. "Sara_K"
+    # lower-case copy, UNIQUE, so "sara_k" and "Sara_K" can never be two different people
+    username_lower: Mapped[str] = mapped_column(String(USERNAME_MAX_CHARS), nullable=False, unique=True)
+    email: Mapped[str] = mapped_column(String(250), nullable=False, unique=True)             # always stored in lower case, never displayed
+    password_hash: Mapped[str] = mapped_column(String(255), nullable=False)                  # the password itself is never stored
+    created_at: Mapped[datetime] = mapped_column(DateTime, nullable=False, default=lambda: datetime.now(timezone.utc))
+    # newest first, so a profile page can simply loop over these
+    reviews: Mapped[List["Review"]] = relationship(back_populates="user", order_by="Review.id.desc()")
+    videos: Mapped[List["Video"]] = relationship(back_populates="user", order_by="Video.id.desc()")
+
+    def set_password(self, password: str):
+        self.password_hash = generate_password_hash(password)
+
+    def check_password(self, password: str) -> bool:
+        return check_password_hash(self.password_hash, password)
+
 class Book(db.Model):
     __tablename__ = "books"
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
@@ -126,8 +161,17 @@ class Review(db.Model):
     rating: Mapped[float] = mapped_column(Float, nullable=False)
     # Text, not String(2000): 2000 words of HTML is far more than 2000 characters
     review_text: Mapped[str] = mapped_column(Text, nullable=False)
+    # the account that wrote it. None = an old "guest" review from before accounts existed
+    user_id: Mapped[Opt[int]] = mapped_column(ForeignKey("users.id"), nullable=True, index=True)
+    created_at: Mapped[Opt[datetime]] = mapped_column(DateTime, nullable=True, default=lambda: datetime.now(timezone.utc))   # None for old reviews
     book_id: Mapped[int] = mapped_column(ForeignKey("books.id"))
     book: Mapped["Book"] = relationship(back_populates="reviews")
+    user: Mapped[Opt["User"]] = relationship(back_populates="reviews")
+
+    @property
+    def author_name(self):
+        # the live username for account reviews, the typed name for old guest reviews
+        return self.user.username if self.user else self.name
 
 class Video(db.Model):
     __tablename__ = "videos"
@@ -143,8 +187,14 @@ class Video(db.Model):
     # a new video stays hidden until the admin approves it
     approved: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
     created_at: Mapped[datetime] = mapped_column(DateTime, nullable=False, default=lambda: datetime.now(timezone.utc))
+    user_id: Mapped[Opt[int]] = mapped_column(ForeignKey("users.id"), nullable=True, index=True)   # None = old guest video
     book_id: Mapped[int] = mapped_column(ForeignKey("books.id"))
     book: Mapped["Book"] = relationship(back_populates="videos")
+    user: Mapped[Opt["User"]] = relationship(back_populates="videos")
+
+    @property
+    def author_name(self):
+        return self.user.username if self.user else self.name
 
     @property
     def poster_url(self):
@@ -164,6 +214,16 @@ COLUMN_UPGRADES = [
     # (table, column, column definition)
     ("reviews", "name", f"VARCHAR({NAME_MAX_CHARS}) NOT NULL DEFAULT 'Anonymous'"),
     ("books", "cover_id", "INTEGER"),   # empty for old books until the admin clicks "Find covers"
+    # accounts: old reviews and videos keep user_id empty (= guest posts); the "users" table itself is made by create_all()
+    ("reviews", "user_id", "INTEGER REFERENCES users(id)"),
+    ("reviews", "created_at", "TIMESTAMP"),
+    ("videos", "user_id", "INTEGER REFERENCES users(id)"),
+]
+
+# create_all() builds these indexes for a brand new table, but not for a table that already existed
+INDEX_UPGRADES = [
+    "CREATE INDEX IF NOT EXISTS ix_reviews_user_id ON reviews (user_id)",
+    "CREATE INDEX IF NOT EXISTS ix_videos_user_id ON videos (user_id)",
 ]
 
 def upgrade_old_schema():
@@ -183,6 +243,13 @@ def upgrade_old_schema():
             # another worker may have added it a moment ago; log it and carry on
             db.session.rollback()
             app.logger.exception("Could not add column %s.%s", table, column)
+    for statement in INDEX_UPGRADES:
+        try:
+            db.session.execute(db.text(statement))   # constants from the list above, never user input
+            db.session.commit()
+        except Exception:
+            db.session.rollback()
+            app.logger.exception("Could not run %s", statement)
 
 with app.app_context():
     db.create_all()
@@ -221,6 +288,30 @@ def plain_review_filter(raw: str) -> str:
 
 def count_words(raw_html: str) -> int:
     return len(review_plain_text(raw_html).split())
+
+# ---------------------------------------- USER HELPERS ----------------------------------------
+@login_manager.user_loader
+def load_user(user_id):
+    # Flask-Login calls this on every request with the id it stored in the session cookie
+    try:
+        return db.session.get(User, int(user_id))
+    except (TypeError, ValueError):
+        return None
+
+# a real hash to compare against when the typed username doesn't exist, so a wrong username and a wrong
+# password take the same time and a stranger can't use the speed of the answer to find out who has an account
+DUMMY_PASSWORD_HASH = generate_password_hash("not-a-real-password")
+
+def safe_next_url():
+    # "?next=/add" lets the login page send people back to where they were going.
+    # Only paths on THIS site are accepted, so nobody can build a link that bounces a user to another website.
+    target = (request.args.get("next") or "").strip()
+    if not target.startswith("/") or target.startswith("//") or "\\" in target:
+        return None
+    parts = urlsplit(target)
+    if parts.scheme or parts.netloc:
+        return None
+    return target
 
 # ---------------------------------------- BOOK HELPERS ----------------------------------------
 def strip_text(value):
@@ -312,10 +403,7 @@ class AddForm(FlaskForm):
     # required=False: CKEditor hides the real textarea, so the browser's own "required" check
     # would fail on a box nobody can see. The checks below run on the server instead.
     review_text= TextAreaField("Review", render_kw= {"required": False})
-    reviewer_name= StringField("Name", validators=[DataRequired(), Length(max=NAME_MAX_CHARS)], filters=[strip_text],
-                               description="This is the name shown next to your review.")
-    reviewer_email= EmailField("Email", validators=[DataRequired(), Email()],
-                               description="Never shown on the site.")
+    # no name / email boxes any more: a review is posted by the logged-in user
     submit= SubmitField("Submit")
 
     # runs automatically for the review_text field (validate_<fieldname>)
@@ -340,10 +428,6 @@ class VideoForm(FlaskForm):
                      validators=[FileRequired("Please choose a video file."),
                                  FileAllowed(["mp4", "webm"], "Only MP4 or WebM videos are allowed.")],
                      render_kw={"accept": ".mp4,.webm,video/mp4,video/webm"})
-    reviewer_name= StringField("Name", validators=[DataRequired(), Length(max=NAME_MAX_CHARS)], filters=[strip_text],
-                               description="This is the name shown next to your video.")
-    reviewer_email= EmailField("Email", validators=[DataRequired(), Email()],
-                               description="Never shown on the site.")
     submit= SubmitField("Upload video")
 
     def validate_video(self, field):
@@ -364,6 +448,46 @@ class VideoForm(FlaskForm):
         stream.seek(0)
         if not (head[4:8] == b"ftyp" or head[:4] == b"\x1a\x45\xdf\xa3"):
             raise ValidationError("That doesn't look like a real MP4 or WebM video.")
+
+class RegisterForm(FlaskForm):
+    username= StringField("Username", filters=[strip_text],
+                          validators=[DataRequired(),
+                                      Length(min=USERNAME_MIN_CHARS, max=USERNAME_MAX_CHARS,
+                                             message=f"Your username must be {USERNAME_MIN_CHARS}-{USERNAME_MAX_CHARS} characters long."),
+                                      Regexp(r"^[A-Za-z0-9_]+$", message="Use only letters, numbers and underscores.")],
+                          render_kw={"autocomplete": "username"},
+                          description=f"{USERNAME_MIN_CHARS}-{USERNAME_MAX_CHARS} letters, numbers or underscores. It is shown next to your reviews and videos and is your profile address.")
+    email= EmailField("Email", filters=[strip_text], validators=[DataRequired(), Email(), Length(max=250)],
+                      render_kw={"autocomplete": "email"},
+                      description="Only used to log in. Never shown on the site.")
+    password= PasswordField("Password",
+                            validators=[DataRequired(),
+                                        Length(min=PASSWORD_MIN_CHARS, max=PASSWORD_MAX_CHARS,
+                                               message=f"Your password must be {PASSWORD_MIN_CHARS}-{PASSWORD_MAX_CHARS} characters long.")],
+                            render_kw={"autocomplete": "new-password"},
+                            description=f"At least {PASSWORD_MIN_CHARS} characters.")
+    confirm= PasswordField("Repeat password", validators=[DataRequired(), EqualTo("password", message="The two passwords don't match.")],
+                           render_kw={"autocomplete": "new-password"})
+    submit= SubmitField("Create account")
+
+    def validate_username(self, field):
+        lowered = field.data.lower()
+        if lowered in RESERVED_USERNAMES:
+            raise ValidationError("That username is not available.")
+        if db.session.execute(db.select(User.id).where(User.username_lower == lowered)).first():
+            raise ValidationError("That username is already taken.")
+
+    def validate_email(self, field):
+        if db.session.execute(db.select(User.id).where(User.email == field.data.lower())).first():
+            raise ValidationError("An account with this email already exists. Try logging in.")
+
+class LoginForm(FlaskForm):
+    identifier= StringField("Username or email", filters=[strip_text], validators=[DataRequired(), Length(max=250)],
+                            render_kw={"autocomplete": "username"})
+    password= PasswordField("Password", validators=[DataRequired(), Length(max=PASSWORD_MAX_CHARS)],
+                            render_kw={"autocomplete": "current-password"})
+    remember= BooleanField("Keep me logged in on this device")
+    submit= SubmitField("Log in")
 
 # ---------------------------------------- ROUTES ----------------------------------------
 SEARCH_MAX_CHARS = 100   # longest search text we look at
@@ -405,7 +529,84 @@ def search_books():
     found= db.session.execute(db.select(Book).where(Book.title.icontains(typed, autoescape=True)).order_by(Book.title).limit(8)).scalars()
     return jsonify([{"title": b.title, "author": b.author, "genre": b.genre} for b in found])
 
+@app.route("/register", methods=["GET", "POST"])
+def register():
+    if current_user.is_authenticated:
+        return redirect(url_for("home"))
+    form = RegisterForm()
+    if form.validate_on_submit():
+        new_user = User(username=form.username.data, username_lower=form.username.data.lower(),
+                        email=form.email.data.lower())
+        new_user.set_password(form.password.data)
+        db.session.add(new_user)
+        try:
+            db.session.commit()
+        except IntegrityError:
+            # two people registered the same username / email at the same moment: the database's UNIQUE rule caught it
+            db.session.rollback()
+            form.username.errors.append("That username or email was just taken. Please try again.")
+            return render_template("register.html", form=form)
+        login_user(new_user)
+        flash(f"Welcome to BookBees, {new_user.username}!", "success")
+        return redirect(safe_next_url() or url_for("home"))
+    return render_template("register.html", form=form)
+
+@app.route("/login", methods=["GET", "POST"])
+def login():
+    if current_user.is_authenticated:
+        return redirect(url_for("home"))
+    form = LoginForm()
+    if form.validate_on_submit():
+        typed = form.identifier.data.lower()
+        found = db.session.execute(
+            db.select(User).where(or_(User.username_lower == typed, User.email == typed))
+        ).scalars().first()
+        # always run one password check (see DUMMY_PASSWORD_HASH), then decide
+        password_ok = check_password_hash(found.password_hash if found else DUMMY_PASSWORD_HASH, form.password.data)
+        if found and password_ok:
+            login_user(found, remember=form.remember.data)
+            flash(f"Welcome back, {found.username}!", "success")
+            return redirect(safe_next_url() or url_for("home"))
+        time.sleep(1)   # slows down anyone guessing passwords
+        # the same message for "no such user" and "wrong password", so nobody can find out who has an account
+        form.password.errors.append("Wrong username / email or password.")
+    return render_template("login.html", form=form)
+
+@app.post("/logout")
+def logout():
+    logout_user()
+    flash("You have been logged out.", "success")
+    return redirect(url_for("home"))
+
+@app.route("/u/<username>")
+def profile(username):
+    # anyone can open this page: it lists what one person has submitted
+    person = db.session.execute(db.select(User).where(User.username_lower == username.lower())).scalar()
+    if person is None:
+        abort(404)
+    if username != person.username:
+        # /u/SARA_k and /u/sara_K show the same page, so send them to the one real spelling
+        return redirect(url_for("profile", username=person.username), code=301)
+
+    is_owner = current_user.is_authenticated and current_user.id == person.id
+    person_reviews = db.session.execute(
+        db.select(Review).options(joinedload(Review.book)).where(Review.user_id == person.id).order_by(Review.id.desc())
+    ).scalars().all()
+    video_query = db.select(Video).options(joinedload(Video.book)).where(Video.user_id == person.id).order_by(Video.id.desc())
+    if not is_owner:
+        video_query = video_query.where(Video.approved.is_(True))   # visitors only see approved videos, the owner sees all of theirs
+    person_videos = db.session.execute(video_query).scalars().all()
+
+    approved_videos = [v for v in person_videos if v.approved]
+    pending_count = len(person_videos) - len(approved_videos)
+    ratings = [r.rating for r in person_reviews] + [v.rating for v in approved_videos]
+    average_given = sum(ratings) / len(ratings) if ratings else None
+    return render_template("profile.html", person=person, reviews=person_reviews, videos=person_videos,
+                           video_count=len(approved_videos), pending_count=pending_count,
+                           average_given=average_given, is_owner=is_owner)
+
 @app.route("/add", methods= ['POST','GET'])
+@login_required
 def add():
     addform= AddForm()
     if addform.validate_on_submit():
@@ -414,8 +615,9 @@ def add():
         review_book= get_or_create_book(addform)
         if review_book is None:
             return render_template("add.html", form= addform)
-        new_review = Review(name=addform.reviewer_name.data, email=addform.reviewer_email.data, rating=addform.rating.data,
-                            review_text=review_html, book=review_book)
+        # name and email are copied from the account, so the old columns stay filled (and the admin page keeps working)
+        new_review = Review(name=current_user.username, email=current_user.email, user_id=current_user.id,
+                            rating=addform.rating.data, review_text=review_html, book=review_book)
         db.session.add(new_review)
         db.session.flush()
         recalc_rating(review_book)
@@ -425,6 +627,7 @@ def add():
     return render_template("add.html", form= addform)
 
 @app.route("/add_video", methods= ['POST','GET'])
+@login_required
 def add_video():
     videoform= VideoForm()
     if request.method == "GET" and request.args.get("title"):
@@ -465,7 +668,7 @@ def add_video():
 
         # 3) save it in the database, hidden until the admin approves it
         try:
-            new_video= Video(name=videoform.reviewer_name.data, email=videoform.reviewer_email.data,
+            new_video= Video(name=current_user.username, email=current_user.email, user_id=current_user.id,
                              rating=videoform.rating.data, caption=videoform.caption.data or "",
                              video_url=uploaded["secure_url"], public_id=uploaded["public_id"],
                              duration=length or None, approved=False, book=video_book)
@@ -496,9 +699,10 @@ def review_page(book_id):
     book_selected= db.session.execute(db.select(Book).where(Book.id ==book_id)).scalar()
     if book_selected is None:
         abort(404)   # an id that doesn't exist: a proper "not found" for visitors and search engines
-    book_reviews=  db.session.execute(db.select(Review).where(Review.book_id ==book_id)).scalars().all()
+    # joinedload fetches each author's account in the same query (the page shows their username and links to their profile)
+    book_reviews=  db.session.execute(db.select(Review).options(joinedload(Review.user)).where(Review.book_id ==book_id)).scalars().all()
     # visitors only ever see approved videos
-    book_videos= db.session.execute(db.select(Video).where(Video.book_id ==book_id, Video.approved.is_(True)).order_by(Video.id)).scalars().all()
+    book_videos= db.session.execute(db.select(Video).options(joinedload(Video.user)).where(Video.book_id ==book_id, Video.approved.is_(True)).order_by(Video.id)).scalars().all()
     return render_template("review.html", book= book_selected, reviews= book_reviews, videos= book_videos)
 
 # ---------------------------------------- SEO: robots.txt and sitemap.xml ----------------------------------------
@@ -515,6 +719,9 @@ def robots_txt():
         "Disallow: /admin",
         "Disallow: /add",
         "Disallow: /add_video",
+        "Disallow: /login",
+        "Disallow: /register",
+        "Disallow: /logout",
         "Disallow: /search_books",
         "",
         f"Sitemap: {site_base_url()}/sitemap.xml",
@@ -529,7 +736,11 @@ def sitemap_xml():
     visible = or_(Book.reviews.any(), Book.videos.any(Video.approved.is_(True)))
     book_ids = db.session.execute(db.select(Book.id).where(visible).order_by(Book.id)).scalars().all()
 
-    paths = ["/"] + [f"/review_page/{book_id}" for book_id in book_ids]
+    # a profile is listed once the person has something public: a written review or an approved video
+    has_public_post = or_(User.reviews.any(), User.videos.any(Video.approved.is_(True)))
+    usernames = db.session.execute(db.select(User.username).where(has_public_post).order_by(User.id)).scalars().all()
+
+    paths = ["/"] + [f"/review_page/{book_id}" for book_id in book_ids] + [f"/u/{name}" for name in usernames]
     entries = "".join(f"  <url><loc>{html.escape(base + path)}</loc></url>\n" for path in paths)
     xml = ('<?xml version="1.0" encoding="UTF-8"?>\n'
            '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n'
