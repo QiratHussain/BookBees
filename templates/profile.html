@@ -1,0 +1,124 @@
+{% extends "base.html" %}
+{% block title %}{{ person.username }} — BookBees{% endblock %}
+
+{% block content %}
+
+<a href="/" class="back-link">
+  <span aria-hidden="true">&larr;</span> Back to All Books
+</a>
+
+<!-- Profile header: who this is and how much they have shared -->
+<section class="book-detail-header profile-header" aria-labelledby="profile-heading">
+  <div class="profile-id">
+    <span class="profile-avatar" aria-hidden="true">{{ person.username[0] }}</span>
+    <div>
+      <h1 id="profile-heading" class="book-detail-title">{{ person.username }}</h1>
+      <p class="profile-joined">Joined {{ person.created_at.strftime('%B %Y') }}</p>
+    </div>
+  </div>
+
+  <div class="book-detail-subtitle profile-stats">
+    <span class="detail-genre-pill">{{ reviews|length }} written review{{ 's' if reviews|length != 1 else '' }}</span>
+    <span class="detail-genre-pill">{{ video_count }} video{{ 's' if video_count != 1 else '' }}</span>
+    {% if average_given is not none %}
+      <span class="detail-genre-pill">Average rating given: {{ average_given|round(1) }} / 5</span>
+    {% endif %}
+  </div>
+</section>
+
+<!-- Written reviews -->
+<section class="reviews-section" aria-labelledby="profile-reviews-heading">
+  <div class="shelf-header">
+    <h2 id="profile-reviews-heading" class="shelf-title">Written reviews</h2>
+    <span class="shelf-count">{{ reviews|length }} Review{{ 's' if reviews|length != 1 else '' }}</span>
+  </div>
+
+  {% if reviews %}
+    <div class="reviews-stack">
+      {% for review in reviews %}
+        <article class="review-card">
+          <div class="review-card-top">
+            <div class="profile-book">
+              <a class="profile-book-title" href="{{ url_for('review_page', book_id=review.book.id) }}">{{ review.book.title }}</a>
+              <span class="admin-by">by {{ review.book.author }}</span>
+            </div>
+            <div class="review-card-meta">
+              {% if review.created_at %}
+                <span class="profile-date">{{ review.created_at.strftime('%d %b %Y') }}</span>
+              {% endif %}
+              <span class="rating-badge" aria-label="Rated {{ review.rating|int }} out of 5">
+                <span class="rating-star" aria-hidden="true">&#9733;</span> {{ review.rating|int }}
+              </span>
+            </div>
+          </div>
+          <div class="review-text">{{ review.review_text|review_html }}</div>
+        </article>
+      {% endfor %}
+    </div>
+  {% else %}
+    <div class="empty-reviews">
+      {% if is_owner %}
+        You haven't written a review yet. <a class="inline-link" href="{{ url_for('add') }}">Write your first one!</a>
+      {% else %}
+        {{ person.username }} hasn't written any reviews yet.
+      {% endif %}
+    </div>
+  {% endif %}
+</section>
+
+<!-- Videos (visitors only get the approved ones, the owner also sees the ones still waiting) -->
+<section class="reviews-section video-section" aria-labelledby="profile-videos-heading">
+  <div class="shelf-header">
+    <h2 id="profile-videos-heading" class="shelf-title">Video reviews</h2>
+    <span class="shelf-count">{{ video_count }} Video{{ 's' if video_count != 1 else '' }}</span>
+  </div>
+
+  {% if is_owner and pending_count %}
+    <div class="alert alert-info" role="status">
+      {{ pending_count }} of your video{{ 's are' if pending_count != 1 else ' is' }} waiting for approval. Only you can see {{ 'them' if pending_count != 1 else 'it' }} until then.
+    </div>
+  {% endif %}
+
+  {% if videos %}
+    <div class="video-grid">
+      {% for video in videos %}
+        <article class="video-card">
+          <div class="video-frame">
+            <video controls preload="none" playsinline poster="{{ video.poster_url }}">
+              <source src="{{ video.video_url }}" type="{{ video.mime_type }}">
+              Your browser can't play this video.
+            </video>
+          </div>
+          <div class="video-card-body">
+            <div class="profile-book">
+              <a class="profile-book-title" href="{{ url_for('review_page', book_id=video.book.id) }}">{{ video.book.title }}</a>
+              <span class="admin-by">by {{ video.book.author }}</span>
+            </div>
+            {% if video.caption %}
+              <p class="video-caption">{{ video.caption }}</p>
+            {% endif %}
+            <div class="video-card-footer">
+              {% if video.approved %}
+                <span class="profile-date">{{ video.created_at.strftime('%d %b %Y') }}</span>
+              {% else %}
+                <span class="genre-pill">Waiting for approval</span>
+              {% endif %}
+              <span class="rating-badge" aria-label="Rated {{ video.rating|int }} out of 5">
+                <span class="rating-star" aria-hidden="true">&#9733;</span> {{ video.rating|int }}
+              </span>
+            </div>
+          </div>
+        </article>
+      {% endfor %}
+    </div>
+  {% else %}
+    <div class="empty-reviews">
+      {% if is_owner %}
+        You haven't uploaded a video yet. <a class="inline-link" href="{{ url_for('add_video') }}">Share your first one!</a>
+      {% else %}
+        {{ person.username }} hasn't shared any videos yet.
+      {% endif %}
+    </div>
+  {% endif %}
+</section>
+{% endblock %}

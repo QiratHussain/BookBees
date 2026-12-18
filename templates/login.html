@@ -1,0 +1,33 @@
+{% extends "base.html" %}
+{% from "bootstrap5/form.html" import render_field %}
+
+{% block title %}BookBees — Log in{% endblock %}
+
+{% block content %}
+
+<div class="form-card auth-card">
+    <header class="page-header">
+        <h1 class="page-title">Welcome back</h1>
+        <p class="page-description">Log in to add reviews and videos to your profile.</p>
+    </header>
+
+    <form method="POST" novalidate>
+        {{ form.hidden_tag() }}
+        {{ render_field(form.identifier) }}
+        {{ render_field(form.password) }}
+        <div class="form-group">
+            <label class="radio-option">
+                {{ form.remember() }}
+                {{ form.remember.label.text }}
+            </label>
+        </div>
+        {{ render_field(form.submit) }}
+    </form>
+
+    <p class="auth-switch">
+        New here?
+        <a class="inline-link" href="{{ url_for('register', next=request.args.get('next')) }}">Create an account</a>
+    </p>
+</div>
+
+{% endblock %}
